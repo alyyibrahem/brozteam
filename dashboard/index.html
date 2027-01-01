@@ -421,6 +421,8 @@ function shiftAgg(x){
 function monthStats(k){
   const ms=S.sales.filter(s=>monthKeyOf(s.at)===k);
   const rev=ms.reduce((a,s)=>a+num(s.total),0);
+  const revShop=ms.filter(s=>(s.ch||'shop')!=='online').reduce((a,s)=>a+num(s.total),0);
+  const revOnline=ms.filter(s=>s.ch==='online').reduce((a,s)=>a+num(s.total),0);
   const cost=ms.reduce((a,s)=>a+saleCost(s),0);
   const exp=(S.expenses||[]).filter(e=>monthKeyOf(e.at)===k).reduce((a,e)=>a+num(e.amount),0);
   const shs=(S.shifts||[]).filter(x=>monthKeyOf(x.start)===k).map(shiftAgg).sort((a,b)=>a.start-b.start);
@@ -428,7 +430,7 @@ function monthStats(k){
   const sal=partners().reduce((a,x)=>a+num(x.salary),0);
   const advs=(S.advances||[]).filter(a=>monthKeyOf(a.at)===k);
   const adv=advs.reduce((a,x)=>a+num(x.amount),0);
-  return {k,rev,cost,exp,sal,adv,advCount:advs.length,profit:rev-cost-exp-sal-adv,bills:ms.length,
+  return {k,rev,revShop,revOnline,cost,exp,sal,adv,advCount:advs.length,profit:rev-cost-exp-sal-adv,bills:ms.length,
     pieces:ms.reduce((a,s)=>a+s.lines.reduce((b,l)=>b+num(l.qty),0),0),
     shifts:shs,shiftCount:shs.length,shExp,
     closed:(S.closes||{})[k]||null};
@@ -547,6 +549,8 @@ function monthSheet(k){
   const st=monthStats(k); const sh=st.closed||st; const pct=sharePct(); const p=partners();
   sheet(`<h2>${monthLabel(k)}${st.closed?' · مقفول':' · مفتوح'}</h2>
     <div class="kv"><span>الإيراد</span><b>${money(sh.rev)}</b></div>
+    ${(sh.revOnline||0)>0?`<div class="kv"><span style="padding-right:10px" class="mut">· مبيعات المحل</span><b>${money(sh.revShop||0)}</b></div>
+    <div class="kv"><span style="padding-right:10px" class="mut">· مبيعات أونلاين</span><b>${money(sh.revOnline||0)}</b></div>`:''}
     <div class="kv"><span>تكلفة البضاعة المباعة</span><b>${money(sh.cost)}</b></div>
     <div class="kv"><span>المصاريف</span><b>${money(sh.exp)}</b></div>
     <div class="kv"><span>رواتب الشركاء</span><b>${money(sh.sal||0)}</b></div>
@@ -574,7 +578,7 @@ async function closeMonth(k){
   if(!confirm('تقفل '+monthLabel(k)+'؟ الأرقام هتتجمّد ومش هتتغير بعد كده.')) return;
   const pct=sharePct();
   S.closes=S.closes||{};
-  S.closes[k]={at:Date.now(),rev:st.rev,cost:st.cost,exp:st.exp,sal:st.sal,adv:st.adv,advCount:st.advCount,profit:st.profit,bills:st.bills,pieces:st.pieces,
+  S.closes[k]={at:Date.now(),rev:st.rev,revShop:st.revShop,revOnline:st.revOnline,cost:st.cost,exp:st.exp,sal:st.sal,adv:st.adv,advCount:st.advCount,profit:st.profit,bills:st.bills,pieces:st.pieces,
     shiftCount:st.shiftCount,shExp:st.shExp,shifts:st.shifts,
     partners:partners().map((x,i)=>({name:x.name,pct:Math.round(pct[i]*1000)/10,salary:num(x.salary),amount:Math.round(st.profit*pct[i]*100)/100}))};
   await dbPut('meta',{k:'closes',v:S.closes});
@@ -692,7 +696,7 @@ document.getElementById('dkeypad').addEventListener('click',async e=>{
   if(LKD.buf.length===LKD.len) await dTry();
 });
 
-async function loadData(){
+async function loadLocal(){
   try{
     const [items,sales,set,ex,cl,shf,adf]=await Promise.all([dbAll('items'),dbAll('sales'),dbGet('meta','settings'),dbGet('meta','expenses'),dbGet('meta','closes'),dbGet('meta','shifts'),dbGet('meta','advances')]);
     S.items=items||[]; S.sales=(sales||[]).sort((a,b)=>b.at-a.at);
@@ -703,6 +707,80 @@ async function loadData(){
     S.advances=(adf&&Array.isArray(adf.v))?adf.v:[];
   }catch(e){ console.error(e); }
 }
+
+/* ---------- مزامنة للقراءة بس: الداشبورد بيجمع بيانات كل الأجهزة ---------- */
+const SYNC={url:'https://vuvhsewwmgtvimqwogxr.supabase.co/rest/v1',key:'sb_publishable_B9Bsof6Kes9hDHNiuB6LeQ_IBK6o5ZL',shop:'brz_K3VVOu2qb_EM7BU0i22wkJXF'};
+const SY={pull:0,busy:false,err:''};
+try{ SY.pull=Number(localStorage.getItem('kzd_pull')||0)||0; }catch(e){}
+const syncHdr=()=>({'apikey':SYNC.key,'Authorization':'Bearer '+SYNC.key,'x-shop':SYNC.shop});
+function fixQty(){
+  const sold={};
+  (S.sales||[]).forEach(s=>(s.lines||[]).forEach(l=>{ sold[l.itemId]=(sold[l.itemId]||0)+num(l.qty); }));
+  (S.items||[]).forEach(i=>{ if(i.base!=null) i.qty=Math.max(0,num(i.base)-(sold[i.id]||0)); });
+}
+function applyPulled(row){
+  const d=row.data||{};
+  if(row.kind==='item'){
+    const i=S.items.findIndex(x=>x.id===row.id);
+    if(row.del){ if(i>=0){ S.items.splice(i,1); return true; } return false; }
+    if(i<0){ S.items.push(d); return true; }
+    if((S.items[i].upd||0)<row.upd){ S.items[i]=d; return true; }
+    return false;
+  }
+  if(row.kind==='sale'){
+    const i=S.sales.findIndex(x=>x.id===row.id);
+    if(row.del){ if(i>=0){ S.sales.splice(i,1); return true; } return false; }
+    if(i<0){ S.sales.push(d); S.sales.sort((a,b)=>b.at-a.at); return true; }
+    return false;
+  }
+  const map={shift:'shifts',exp:'expenses',adv:'advances'};
+  if(map[row.kind]){
+    const arr=S[map[row.kind]]=S[map[row.kind]]||[];
+    const i=arr.findIndex(x=>x.id===row.id);
+    if(row.del){ if(i>=0){ arr.splice(i,1); return true; } return false; }
+    if(i<0){ arr.push(d); return true; }
+    if(((arr[i].end||arr[i].start||arr[i].at)||0)<row.upd){ arr[i]=d; return true; }
+    return false;
+  }
+  if(row.kind==='setting'){
+    if((S.settings.upd||0)<row.upd){ S.settings=Object.assign({},DEF,d); return true; }
+    return false;
+  }
+  if(row.kind==='close'){
+    const mk=String(row.id).replace('close:','');
+    const c=(S.closes||{})[mk];
+    if(c&&(c.at||0)>=row.upd) return false;
+    S.closes=S.closes||{}; S.closes[mk]=d; return true;
+  }
+  return false;
+}
+async function dashSync(){
+  if(SY.busy||!navigator.onLine) return;
+  SY.busy=true;
+  try{
+    let since=Math.max(0,(SY.pull||0)-300000), guard=0, rows=[];
+    while(guard++<20){
+      const r=await fetch(SYNC.url+'/records?select=id,kind,upd,del,data&upd=gt.'+since+'&order=upd.asc&limit=1000',{headers:syncHdr()});
+      if(!r.ok) throw new Error('pull '+r.status);
+      const part=await r.json();
+      for(const row of part){ if(row.upd>since) since=row.upd; rows.push(row); }
+      if(part.length<1000) break;
+    }
+    if(since>(SY.pull||0)){ SY.pull=since; try{ localStorage.setItem('kzd_pull',String(since)); }catch(e){} }
+    let dirty=false;
+    for(const row of rows){ if(applyPulled(row)) dirty=true; }
+    if(dirty){ fixQty(); renderAll(); }
+    SY.err='';
+  }catch(e){ SY.err=String((e&&e.message)||e); }
+  SY.busy=false;
+}
+async function loadData(){
+  await loadLocal();
+  try{ await dashSync(); }catch(e){ console.error(e); }
+  fixQty();
+}
+setInterval(()=>{ if(!document.hidden) dashSync(); },20000);
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden) dashSync(); });
 /* keep the installed app on the latest version */
 if('serviceWorker' in navigator){
   navigator.serviceWorker.register('/sw.js').then(reg=>{
