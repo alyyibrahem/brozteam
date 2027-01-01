@@ -531,7 +531,12 @@ const SYNC={url:'https://vuvhsewwmgtvimqwogxr.supabase.co/rest/v1',key:'sb_publi
 const SY={pull:0,push:0,busy:false,last:0,err:''};
 const syncHdr=()=>({'apikey':SYNC.key,'Authorization':'Bearer '+SYNC.key,'Content-Type':'application/json','x-shop':SYNC.shop});
 const modeName=()=>S.mode==='online'?'أونلاين':'المحل';
-function setMode(m){ S.mode=m; try{ localStorage.setItem('kz_mode',m); }catch(e){} }
+function setMode(m){
+  S.mode=m; try{ localStorage.setItem('kz_mode',m); }catch(e){}
+  const sh=shiftForMode(m);
+  S.curShift=sh?sh.id:'';
+  saveCurShift();
+}
 function effMode(){ const sh=openShift(); return (sh&&sh.mode)?sh.mode:(S.mode||'shop'); }
 function salePrice(it){ const on=num(it.pOnline); return (effMode()==='online'&&on>0)?on:num(it.price); }
 function onlineMin(){ return S.settings.onlineMin==null?3:num(S.settings.onlineMin); }
@@ -913,6 +918,10 @@ const devLabel=()=>(typeof innerWidth!=='undefined'&&innerWidth>=900)?'لابت�
 const shiftModeName=sh=>((sh&&sh.mode)==='online')?'أونلاين':'المحل';
 const openShifts=()=>(S.shifts||[]).filter(x=>!x.end).sort((a,b)=>b.start-a.start);
 const openShift=()=>{ const id=S.curShift||''; return (S.shifts||[]).find(x=>x.id===id&&!x.end)||null; };
+function shiftForMode(md){
+  const tk=dayKey(Date.now());
+  return (S.shifts||[]).filter(x=>!x.end&&(x.mode||'shop')===md&&dayKey(x.start)===tk).sort((a,b)=>b.start-a.start)[0]||null;
+}
 const saveCurShift=()=>dbPut('meta',{k:'curShift',v:S.curShift||''});
 function openListHTML(){
   const opn=openShifts(); if(!opn.length) return '';
@@ -935,7 +944,9 @@ const saveShifts=()=>{ const p=dbPut('meta',{k:'shifts',v:S.shifts}); scheduleSy
 function nextShiftNo(){ return (S.shifts||[]).reduce((a,x)=>Math.max(a,Number(x.no)||0),0)+1; }
 async function ensureShift(){
   let sh=openShift();
-  if(sh) return sh;
+  if(sh&&(sh.mode||'shop')===(S.mode||'shop')) return sh;
+  const same=shiftForMode(S.mode||'shop');
+  if(same){ S.curShift=same.id; await saveCurShift(); return same; }
   sh={id:uid(),no:nextShiftNo(),start:Date.now(),end:null,mode:(S.mode||'shop'),dev:devLabel()};
   S.shifts.unshift(sh);
   S.curShift=sh.id; await saveCurShift();
@@ -944,9 +955,11 @@ async function ensureShift(){
 }
 async function resumeShift(id){
   const sh=(S.shifts||[]).find(x=>x.id===id&&!x.end); if(!sh) return;
+  const md=sh.mode||'shop';
+  S.mode=md; try{ localStorage.setItem('kz_mode',md); }catch(e){}
   S.curShift=sh.id; await saveCurShift();
   closeSheet(); renderAll();
-  toast('كمّلت وردية #'+sh.no);
+  toast('كمّلت وردية #'+sh.no+' · وضع '+(md==='online'?'أونلاين':'المحل'));
 }
 async function closeShiftById(id){
   const sh=(S.shifts||[]).find(x=>x.id===id&&!x.end); if(!sh) return false;
@@ -961,7 +974,7 @@ async function closeShiftById(id){
 }
 function resumePrompt(){
   const list=openShifts(); if(!list.length) return;
-  const sh=list[0]; const st=shiftStats(sh);
+  const sh=shiftForMode(S.mode||'shop')||list[0]; const st=shiftStats(sh);
   sheet(`<h2>تكمّل وردية ${fmtTime(sh.start)}؟</h2>
     <p class="small mut" style="margin:-4px 0 12px">وردية #${sh.no} · ${fmtDate(sh.start)} · وضع ${shiftModeName(sh)}${sh.dev?' · '+esc(sh.dev):''} — لسه مفتوحة.</p>
     <div class="kv"><span>الفواتير</span><b>${st.bills}</b></div>
