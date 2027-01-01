@@ -667,6 +667,7 @@ function startSync(){
   syncNow();
 }
 function paintSync(){
+  const mc=$('#modeChip'); if(mc) mc.textContent='وضع: '+modeName();
   const el=$('#syncChip'); if(!el) return;
   let t='متزامن', bad=false;
   if(!navigator.onLine){ t='أوفلاين'; bad=true; }
