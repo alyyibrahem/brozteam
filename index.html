@@ -246,6 +246,16 @@ body{background:linear-gradient(180deg,#FAF8F4 0,#F5F3EE 260px) fixed}
 .totalrow b.bump{animation:pop .22s var(--ease)}
 .sheet{animation:up .26s var(--ease)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/*PHONE_ONLY_START*/
+@media (min-width:520px){
+  body{background:#E7E4DC}
+  #app{max-width:430px;margin:0 auto;background:var(--bg);box-shadow:0 0 0 1px var(--line)}
+  nav.tabs{max-width:430px;left:50%;right:auto;transform:translateX(-50%)}
+  .foot{max-width:430px;left:50%;right:auto;transform:translateX(-50%)}
+  .sheet-wrap .sheet{max-width:430px;margin:0 auto}
+}
+/*PHONE_ONLY_END*/
 </style>
 </head>
 <body>
@@ -278,6 +288,7 @@ body{background:linear-gradient(180deg,#FAF8F4 0,#F5F3EE 260px) fixed}
     <div class="modeRow" style="display:flex;gap:6px;margin:-2px 0 8px">
       <button class="chip" id="modeChip" style="border:0;font:inherit;background:var(--soft)"></button>
       <span class="chip" id="syncChip">متزامن</span>
+      <span class="chip" id="verChip">نسخة الموبايل</span>
     </div>
 
     <button id="backupBanner" class="banner info hidden"></button>
