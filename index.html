@@ -661,6 +661,17 @@ async function reserveSale(sale){
   const j=await r.json();
   return !!(j&&j.ok===true);
 }
+async function reserveAndConfirm(sale){
+  let ok=false, net=true;
+  try{ ok=await reserveSale(sale); }catch(e){ net=false; }
+  if(net&&ok){ sale.st='ok'; await dbPut('sales',sale); return; }
+  if(!net){ sale.st='pending'; await dbPut('sales',sale); renderAll(); scheduleSync(); return; }
+  await dbDel('sales',sale.id);
+  S.sales=(S.sales||[]).filter(x=>x.id!==sale.id);
+  recalcStock(); renderAll();
+  try{ closeSheet(); }catch(e){}
+  toast('القطعة دي خلصت من المخزون — البيعة اتلغت');
+}
 async function processPending(){
   const pend=(S.sales||[]).filter(s=>s.st==='pending');
   for(const s of pend){
@@ -916,12 +927,6 @@ $('#btnCheckout').addEventListener('click',async()=>{
   const sale={id:uid(),no:nextSaleNo(),at:Date.now(),shift:curShift.id,ch:(S.mode||'shop'),st:'ok',
     lines:S.cart.map(l=>({itemId:l.itemId,code:l.code,name:l.name,size:l.size,color:l.color,price:num(l.price),qty:l.qty,cost:num((S.items.find(x=>x.id===l.itemId)||{}).cost)})),
     sub:t.sub,disc:t.disc,total:t.total,pay:S.pay,phone:''};
-  if((S.mode||'shop')==='online'){
-    let ok=false, net=false;
-    try{ ok=await reserveSale(sale); net=true; }catch(e){ net=false; }
-    if(net&&!ok){ renderAll(); return toast('القطعة دي خلصت من المخزون'); }
-    if(!net){ sale.st='pending'; }
-  }
   try{
     await dbPut('sales',sale);
     S.sales.unshift(sale); S.cart=[]; S.disc=0; S.pay='cash';
@@ -930,6 +935,7 @@ $('#btnCheckout').addEventListener('click',async()=>{
     recalcStock();
     renderAll(); scheduleSync();
     receiptSheet(sale);
+    reserveAndConfirm(sale);
   }catch(e){ console.error(e); toast('حصلت مشكلة، البيع ماتمّش'); }
 });
 
