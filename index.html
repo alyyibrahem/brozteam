@@ -900,6 +900,7 @@ function invoiceHTML(sale){
 function printInvoice(sale){
   const w=window.open('','_blank');
   if(!w) return toast('المتصفح منع نافذة الطباعة');
+  skipNextLock=true;
   w.document.write('<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>فاتورة '+sale.no+'</title>'+
   '<style>@page{margin:8mm}body{font-family:system-ui,Tahoma,"Noto Sans Arabic",Arial;color:#111;background:#EFEDE7;margin:0;padding:24px}'+
   '.paper{background:#fff;max-width:420px;margin:0 auto;padding:26px 22px;border-radius:12px;box-shadow:0 8px 26px rgba(0,0,0,.12);font-size:16px}'+
@@ -946,7 +947,8 @@ function waPhone(p){
 function openWA(sale,phone){
   const p=waPhone(phone);
   const url='https://wa.me/'+(p||'')+'?text='+encodeURIComponent(receiptText(sale));
-  window.open(url,'_blank');
+  const win=window.open(url,'_blank');
+  if(win) skipNextLock=true;
 }
 function receiptSheet(sale){
   sheet(`<div class="ok-ic"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></div>
@@ -1289,13 +1291,18 @@ $('#keypad').addEventListener('click',async e=>{
   if(LK.buf.length===LK.len) await tryUnlock();
 });
 /* auto-lock: any time the app goes out of view (other app, other tab, screen off) it locks again */
+let skipNextLock=false;
 function lockNow(){
+  if(skipNextLock) return; /* الطباعة أو الواتساب: خروج مؤقت مش قفل */
   LK.buf=''; renderDots();
   const m=$('#lockMsg'); if(m) m.textContent='ادخل كود الدخول';
   try{ localStorage.removeItem('kz_unlocked'); }catch(e){}
   document.documentElement.classList.remove('unlocked');
 }
-document.addEventListener('visibilitychange',()=>{ if(document.hidden) lockNow(); });
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden) lockNow();
+  else skipNextLock=false;
+});
 window.addEventListener('pagehide',()=>{ lockNow(); });
 
 $('#forgot').addEventListener('click',()=>{
