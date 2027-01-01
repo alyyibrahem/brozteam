@@ -246,6 +246,32 @@ body{background:linear-gradient(180deg,#FAF8F4 0,#F5F3EE 260px) fixed}
 #dlock{position:fixed;inset:0;z-index:200;background:linear-gradient(180deg,#FAF8F4 0,#F5F3EE 260px) fixed;display:flex;align-items:center;justify-content:center;padding:24px}
 #dlock.hide{display:none}
 #dlock .lockbox{width:100%;max-width:330px;text-align:center}
+/* ---------- المشتريات ---------- */
+.dtabs{display:flex;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:5px;box-shadow:var(--shadow);margin:2px 0 12px}
+.dtabs button{flex:1;height:40px;border-radius:999px;font-weight:800;font-size:13.5px;color:var(--mut);white-space:nowrap}
+.dtabs button.on{background:var(--brand);color:#fff;box-shadow:0 6px 14px rgba(14,110,98,.22)}
+.dview{display:none}
+.dview.active{display:block}
+.pur-row{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px 12px;box-shadow:var(--shadow);margin-bottom:8px;display:flex;align-items:center;gap:10px;cursor:pointer;transition:transform .15s var(--ease)}
+.pur-row:active{transform:scale(.995)}
+.pur-row .imain{flex:1;min-width:0}
+.pur-row .iname{font-weight:800;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pur-row .imeta{font-size:11.5px;color:var(--mut);margin-top:3px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.pur-amt{text-align:left;flex:0 0 auto}
+.pur-amt b{font-size:14.5px;font-weight:900;font-variant-numeric:tabular-nums;display:block}
+.pur-amt div{font-size:11px;color:var(--mut);font-variant-numeric:tabular-nums}
+.chip.paid{background:var(--soft);border-color:#CDE3DF;color:var(--brand2)}
+.chip.due{background:var(--warnbg);border-color:#F3D9AE;color:var(--warn)}
+.linebox{border:1px solid var(--line);border-radius:12px;padding:9px;background:var(--card);margin-bottom:8px}
+.linebox input{padding:10px 11px;border-radius:10px;font-size:14px}
+.linebox .row3{margin-top:6px}
+.linedel{border:1px solid #F3C3C3;background:var(--badbg);color:var(--bad);font-weight:800;font-size:12.5px;border-radius:10px;padding:0 8px;height:42px}
+.pur-total{display:flex;justify-content:space-between;align-items:baseline;background:var(--soft);border-radius:12px;padding:11px 13px;margin:10px 0}
+.pur-total b{font-size:20px;font-weight:900;font-variant-numeric:tabular-nums;color:var(--brand2)}
+.pur-total span{font-size:12.5px;color:var(--mut);font-weight:700}
+.pur-empty{text-align:center;color:var(--mut);padding:30px 16px;border:1.5px dashed var(--line);border-radius:var(--r);background:rgba(255,255,255,.5)}
+.pur-empty b{display:block;color:var(--ink);margin-bottom:4px;font-size:14.5px}
+.pur-note{background:var(--soft);border:1px solid #CDE3DF;color:var(--brand2);font-weight:700;font-size:12.5px;padding:9px 12px;border-radius:12px;margin-bottom:10px}
 </style>
 </head>
 <body>
@@ -274,6 +300,11 @@ body{background:linear-gradient(180deg,#FAF8F4 0,#F5F3EE 260px) fixed}
   </div>
 
   <div id="dashBody" class="hidden">
+    <div class="dtabs" id="dTabs">
+      <button data-tab="main" class="on">الداشبورد</button>
+      <button data-tab="pur">المشتريات</button>
+    </div>
+    <div id="view-main" class="dview active">
     <div class="kpi">
       <div class="stat"><span>إيراد النهاردة</span><b id="dRevToday">0</b><small id="dBillsToday"></small></div>
       <div class="stat gold"><span>ربح النهاردة</span><b id="dProfToday">0</b><small id="dMargin">—</small></div>
@@ -351,6 +382,30 @@ body{background:linear-gradient(180deg,#FAF8F4 0,#F5F3EE 260px) fixed}
       <button id="dCsvStock">تصدير المخزون CSV</button>
     </div>
     <div style="height:24px"></div>
+    </div><!-- /view-main -->
+
+    <div id="view-pur" class="dview">
+      <div class="kpi">
+        <div class="stat"><span>إجمالي المشتريات</span><b id="pTotPur">0</b><small id="pPurCount">مفيش فواتير لسه</small></div>
+        <div class="stat gold"><span>الباقي للتجار</span><b id="pTotLeft">0</b><small id="pLeftCount">—</small></div>
+        <div class="stat"><span>إجمالي المدفوع</span><b id="pTotPaid">0</b><small>فواتير ودفعات</small></div>
+        <div class="stat"><span>التجار</span><b id="pSupCount">0</b><small id="pSupDue">ضيف تاجر الأول</small></div>
+      </div>
+      <div id="pBanner" class="pur-note hidden"></div>
+      <div class="dtabs" id="pSubTabs" style="margin-top:12px">
+        <button data-psub="inv" class="on">فواتير المشتريات</button>
+        <button data-psub="sup">التجار وكشف الحساب</button>
+      </div>
+      <div id="pane-inv">
+        <div class="sect" style="margin:4px 0 8px"><h2>فواتير المشتريات</h2><button class="linkbtn" id="pAddInv">+ فاتورة مشتريات</button></div>
+        <div id="pInvList"></div>
+      </div>
+      <div id="pane-sup" class="hidden">
+        <div class="sect" style="margin:4px 0 8px"><h2>التجار</h2><button class="linkbtn" id="pAddSup">+ تاجر جديد</button></div>
+        <div id="pSupList"></div>
+      </div>
+      <div style="height:24px"></div>
+    </div>
   </div>
 </main>
 
@@ -523,7 +578,7 @@ function renderAll(){
   $('#dLowCount').textContent=low.length?low.length+' قطعة':'';
   $('#dLow').innerHTML=low.length?low.slice(0,6).map(i=>`<li><span class="n">!</span><div class="nm"><span>${esc(i.name)}</span></div><span class="v" style="color:${num(i.qty)<=0?'var(--bad)':'var(--warn)'}">${num(i.qty)<=0?'خلص':'باقي '+num(i.qty)}</span></li>`).join(''):'<li class="mut small">المخزون تمام</li>';
 
-  renderPartners(); renderMonths(); renderExpenses(); renderSetup();
+  renderPartners(); renderMonths(); renderExpenses(); renderSetup(); renderPurchases();
 }
 function renderPartners(){
   const p=partners(), pct=sharePct();
@@ -693,6 +748,331 @@ $('#dCsvStock').addEventListener('click',()=>{
 });
 
 
+/* ---------- المشتريات: فواتير التجار وكشف الحساب ---------- */
+S.sup=[]; S.pur=[]; S.ppay=[];
+const PUR={err:''};
+const purRec=(id,kind,data,del)=>[{id:id,kind:kind,shop:SYNC.shop,upd:Date.now(),del:!!del,data:del?{}:data}];
+async function purPush(rows){
+  if(!navigator.onLine) throw new Error('محتاج نت عشان تحفظ');
+  const r=await fetch(SYNC.url+'/rpc/put_records',{method:'POST',headers:syncHdr(),body:JSON.stringify({rows:rows})});
+  if(!r.ok){ let t=''; try{ t=await r.text(); }catch(e){} throw new Error('مش قادر يحفظ ('+r.status+') '+String(t).slice(0,80)); }
+}
+async function purLoad(){
+  if(!navigator.onLine) return;
+  try{
+    const r=await fetch(SYNC.url+'/records?select=id,kind,upd,del,data&kind=in.(supplier,purchase,ppay)&order=upd.asc&limit=1000',{headers:syncHdr()});
+    if(!r.ok) throw new Error('تحميل '+r.status);
+    const rows=await r.json(); const sup=[],pur=[],pay=[];
+    rows.forEach(row=>{
+      if(row.del) return;
+      const d=row.data||{}; if(!d.id) d.id=row.id;
+      if(row.kind==='supplier') sup.push(d);
+      else if(row.kind==='purchase') pur.push(d);
+      else if(row.kind==='ppay') pay.push(d);
+    });
+    sup.sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'ar'));
+    pur.sort((a,b)=>num(b.at)-num(a.at));
+    pay.sort((a,b)=>num(b.at)-num(a.at));
+    S.sup=sup; S.pur=pur; S.ppay=pay; PUR.err='';
+  }catch(e){ PUR.err=String((e&&e.message)||e); }
+}
+const purTotal=p=>Math.round((p.lines||[]).reduce((a,l)=>a+num(l.qty)*num(l.cost),0)*100)/100;
+const purPaidOf=p=>Math.round((num(p.paid)+(S.ppay||[]).filter(x=>x.pur===p.id).reduce((a,x)=>a+num(x.amount),0))*100)/100;
+const purLeftOf=p=>Math.round((purTotal(p)-purPaidOf(p))*100)/100;
+const supOf=id=>(S.sup||[]).find(x=>x.id===id);
+const supLabel=id=>{ const s=supOf(id); return s?String(s.name||'تاجر'):'تاجر محذوف'; };
+const supInvs=id=>(S.pur||[]).filter(p=>p.sup===id);
+const supTotal=id=>Math.round(supInvs(id).reduce((a,p)=>a+purTotal(p),0)*100)/100;
+const supPaid=id=>Math.round(supInvs(id).reduce((a,p)=>a+purPaidOf(p),0)*100)/100;
+const supLeft=id=>Math.round((supTotal(id)-supPaid(id))*100)/100;
+const purDateVal=ts=>{const d=new Date(ts);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
+const purDayStart=s=>{ const a=String(s||'').split('-'); if(a.length!==3) return Date.now(); return new Date(+a[0],(+a[1])-1,+a[2],12,0,0,0).getTime(); };
+function purErrBanner(){
+  const b=document.getElementById('pBanner'); if(!b) return;
+  let m='';
+  if(!navigator.onLine) m='مفيش نت دلوقتي — الفواتير بتتحفظ لما النت يرجع.';
+  else if(PUR.err) m='مش قادر يوصل للسيرفر: '+PUR.err;
+  b.textContent=m; b.classList.toggle('hidden',!m);
+}
+function renderPurchases(){
+  const el=id=>document.getElementById(id);
+  if(!el('pTotPur')) return;
+  purErrBanner();
+  const P=S.pur||[];
+  const tot=P.reduce((a,p)=>a+purTotal(p),0);
+  const paid=P.reduce((a,p)=>a+purPaidOf(p),0);
+  const left=Math.round((tot-paid)*100)/100;
+  const dueSup=(S.sup||[]).filter(s=>supLeft(s.id)>0).length;
+  el('pTotPur').textContent=money(tot);
+  el('pTotPaid').textContent=money(paid);
+  el('pTotLeft').textContent=money(left);
+  el('pPurCount').textContent=P.length?billWord(P.length):'مفيش فواتير لسه';
+  el('pLeftCount').textContent=left>0?(dueSup+' تاجر عليه باقي'):'كله متسدد';
+  el('pSupCount').textContent=(S.sup||[]).length;
+  el('pSupDue').textContent=(S.sup||[]).length?((dueSup?dueSup+' عليه باقي':'مفيش باقي')):'ضيف تاجر الأول';
+
+  el('pInvList').innerHTML=P.length?P.map(p=>{
+    const t=purTotal(p), pd=purPaidOf(p), rem=purLeftOf(p);
+    return `<div class="pur-row" data-inv="${esc(p.id)}">
+      <div class="ithumb">${esc(supLabel(p.sup).slice(0,1))}</div>
+      <div class="imain">
+        <div class="iname">${esc(supLabel(p.sup))}</div>
+        <div class="imeta">فاتورة #${num(p.no)} · ${fmtDate(p.at)} · ${(p.lines||[]).length} صنف <span class="chip ${rem>0?'due':'paid'}">${rem>0?'باقي '+money(rem):'مسددة'}</span></div>
+      </div>
+      <div class="pur-amt"><b>${money(t)}</b><div>مدفوع ${money(pd)}</div></div>
+    </div>`;
+  }).join(''):'<div class="pur-empty"><b>مفيش فواتير مشتريات لسه</b>اضغط «+ فاتورة مشتريات» وسجل أول فاتورة من تاجر.</div>';
+  $$('#pInvList [data-inv]').forEach(r=>r.addEventListener('click',()=>invoiceSheet(r.dataset.inv)));
+
+  el('pSupList').innerHTML=(S.sup||[]).length?(S.sup||[]).map(s=>{
+    const t=supTotal(s.id), pd=supPaid(s.id), rem=supLeft(s.id), n=supInvs(s.id).length;
+    return `<div class="pur-row" data-sup="${esc(s.id)}">
+      <div class="ithumb">${esc(String(s.name||'ت').slice(0,1))}</div>
+      <div class="imain">
+        <div class="iname">${esc(s.name||'تاجر')}</div>
+        <div class="imeta">${s.phone?esc(s.phone)+' · ':''}${n?n+' فاتورة':'مفيش فواتير'} <span class="chip ${rem>0?'due':'paid'}">${rem>0?'عليه '+money(rem):'مسدد'}</span></div>
+      </div>
+      <div class="pur-amt"><b>${money(t)}</b><div>مدفوع ${money(pd)}</div></div>
+    </div>`;
+  }).join(''):'<div class="pur-empty"><b>مفيش تجار مسجلين</b>ضيف التاجر الأول، وبعدها سجل فواتيره.</div>';
+  $$('#pSupList [data-sup]').forEach(r=>r.addEventListener('click',()=>supSheet(r.dataset.sup)));
+}
+
+/* ---------- فاتورة مشتريات ---------- */
+let PV={id:null,no:null,lines:[]};
+function pvLinesHtml(){
+  return PV.lines.map((l,i)=>`<div class="linebox">
+    <input data-f="name" data-i="${i}" placeholder="اسم الصنف" value="${esc(l.name)}">
+    <div class="row3">
+      <input data-f="qty" data-i="${i}" type="number" inputmode="decimal" placeholder="الكمية" value="${l.qty===''||l.qty==null?'':num(l.qty)}">
+      <input data-f="cost" data-i="${i}" type="number" inputmode="decimal" placeholder="سعر الوحدة" value="${l.cost===''||l.cost==null?'':num(l.cost)}">
+      <button class="linedel" data-ldel="${i}">مسح</button>
+    </div>
+  </div>`).join('');
+}
+function pvCalc(){
+  const t=PV.lines.reduce((a,l)=>a+num(l.qty)*num(l.cost),0);
+  const pe=document.getElementById('pvPaid');
+  const paid=pe?num(pe.value):0;
+  const rem=Math.round((t-paid)*100)/100;
+  const te=document.getElementById('pvTotal'); if(te) te.textContent=money(t);
+  const he=document.getElementById('pvLeftHint');
+  if(he) he.textContent=t>0?('الباقي آجل على الفاتورة: '+money(Math.max(0,rem))):'';
+}
+function purchaseSheet(id){
+  const editing=id?(S.pur||[]).find(p=>p.id===id):null;
+  PV={id:editing?editing.id:null,no:editing?num(editing.no):null,lines:editing?JSON.parse(JSON.stringify(editing.lines||[])):[{name:'',qty:1,cost:''}]};
+  const supOpts=(S.sup||[]).map(s=>`<option value="${esc(s.id)}"${editing&&editing.sup===s.id?' selected':''}>${esc(s.name||'تاجر')}</option>`).join('');
+  const hasSup=(S.sup||[]).length>0;
+  sheet(`<h2>${editing?('تعديل فاتورة مشتريات #'+num(editing.no)):'فاتورة مشتريات جديدة'}</h2>
+    ${hasSup?`<div class="field"><label>التاجر</label><select id="pvSup">${supOpts}</select></div>
+      <button class="linkbtn" id="pvNewSup" style="padding:0 0 10px;text-decoration:none;color:var(--brand2);font-size:12.5px">+ تاجر جديد</button>`
+      :`<div class="pur-note">مفيش تجار مسجلين — اضغط «+ تاجر جديد» الأول وسجل التاجر، وبعدها اكتب الفاتورة.</div>
+        <button class="btn-soft" id="pvNewSup" style="width:100%;margin-bottom:10px">+ تاجر جديد</button>`}
+    <div class="row2">
+      <div class="field"><label>التاريخ</label><input id="pvDate" type="date" value="${purDateVal(editing?editing.at:Date.now())}"></div>
+      <div class="field"><label>رقم الفاتورة عند التاجر</label><input id="pvRef" value="${esc(editing&&editing.ref||'')}" placeholder="اختياري"></div>
+    </div>
+    <div class="field"><label>ملاحظة (اختياري)</label><input id="pvNote" value="${esc(editing&&editing.note||'')}" placeholder="مثال: شحنة شتوي"></div>
+    <div class="sect" style="margin:8px 0 8px"><h2 style="font-size:14px">الأصناف</h2><button class="linkbtn" id="pvAddLine">+ سطر جديد</button></div>
+    <div id="pvLines">${pvLinesHtml()}</div>
+    <div class="pur-total"><span>إجمالي الفاتورة</span><b id="pvTotal">0</b></div>
+    <div class="field"><label>المدفوع من الفاتورة (كاش للمورد)</label><input id="pvPaid" type="number" inputmode="decimal" value="${editing&&num(editing.paid)?num(editing.paid):''}" placeholder="0"></div>
+    <p class="tiny mut" id="pvLeftHint" style="margin:-4px 0 12px"></p>
+    <div class="row2"><button class="btn-ghost" id="pvCancel">إلغاء</button><button class="btn-main" id="pvSave">حفظ الفاتورة</button></div>`);
+  pvCalc();
+  document.getElementById('pvCancel').addEventListener('click',closeSheet);
+  const ns=document.getElementById('pvNewSup');
+  if(ns) ns.addEventListener('click',()=>{ closeSheet(); supplierSheet(null,true); });
+  document.getElementById('pvAddLine').addEventListener('click',()=>{ pvCollect(); PV.lines.push({name:'',qty:1,cost:''}); document.getElementById('pvLines').innerHTML=pvLinesHtml(); pvCalc(); });
+  document.getElementById('pvLines').addEventListener('input',e=>{
+    const t=e.target; if(!t.dataset||!t.dataset.f) return;
+    const i=+t.dataset.i, f=t.dataset.f;
+    if(!PV.lines[i]) return;
+    PV.lines[i][f]=t.value;
+    pvCalc();
+  });
+  document.getElementById('pvLines').addEventListener('click',e=>{
+    const b=e.target.closest('[data-ldel]'); if(!b) return;
+    pvCollect();
+    PV.lines.splice(+b.dataset.ldel,1);
+    if(!PV.lines.length) PV.lines.push({name:'',qty:1,cost:''});
+    document.getElementById('pvLines').innerHTML=pvLinesHtml(); pvCalc();
+  });
+  const pe=document.getElementById('pvPaid'); if(pe) pe.addEventListener('input',pvCalc);
+  document.getElementById('pvSave').addEventListener('click',()=>pvSave(editing));
+}
+function pvCollect(){
+  $$('#pvLines input[data-f]').forEach(inp=>{
+    const i=+inp.dataset.i, f=inp.dataset.f;
+    if(PV.lines[i]) PV.lines[i][f]=inp.value;
+  });
+}
+async function pvSave(editing){
+  pvCollect();
+  const supEl=document.getElementById('pvSup');
+  const sup=supEl?supEl.value:'';
+  if(!sup) return toast('ضيف تاجر الأول');
+  const lines=PV.lines.map(l=>({name:String(l.name||'').trim(),qty:num(l.qty),cost:num(l.cost)})).filter(l=>l.name&&l.qty>0);
+  if(!lines.length) return toast('اكتب صنف واحد على الأقل');
+  const t=Math.round(lines.reduce((a,l)=>a+l.qty*l.cost,0)*100)/100;
+  const paid=Math.min(num(document.getElementById('pvPaid').value),t);
+  const obj={
+    id:editing?editing.id:('pur:'+uid()),
+    no:editing?num(editing.no):((S.pur||[]).reduce((a,p)=>Math.max(a,num(p.no)),0)+1),
+    sup:sup,
+    ref:String(document.getElementById('pvRef').value||'').trim(),
+    note:String(document.getElementById('pvNote').value||'').trim(),
+    at:purDayStart(document.getElementById('pvDate').value),
+    lines:lines, paid:paid, upd:Date.now()
+  };
+  const btn=document.getElementById('pvSave'); btn.disabled=true; btn.textContent='بيحفظ…';
+  try{
+    await purPush(purRec(obj.id,'purchase',obj));
+    S.pur=(S.pur||[]).filter(p=>p.id!==obj.id); S.pur.push(obj); S.pur.sort((a,b)=>num(b.at)-num(a.at));
+    closeSheet(); renderPurchases(); renderAll(); toast(editing?'اتعدلت الفاتورة':'اتسجلت الفاتورة');
+  }catch(e){
+    btn.disabled=false; btn.textContent='حفظ الفاتورة'; toast(String(e.message||e));
+  }
+}
+
+/* ---------- تفاصيل فاتورة + الدفعات ---------- */
+function invoiceSheet(id){
+  const p=(S.pur||[]).find(x=>x.id===id); if(!p) return;
+  const t=purTotal(p), pd=purPaidOf(p), rem=purLeftOf(p);
+  const pays=(S.ppay||[]).filter(x=>x.pur===p.id).sort((a,b)=>num(a.at)-num(b.at));
+  sheet(`<h2>فاتورة مشتريات #${num(p.no)}</h2>
+    <div class="kv"><span>التاجر</span><b>${esc(supLabel(p.sup))}</b></div>
+    <div class="kv"><span>التاريخ</span><b>${fmtDate(p.at)}</b></div>
+    ${p.ref?`<div class="kv"><span>رقم فاتورة التاجر</span><b>${esc(p.ref)}</b></div>`:''}
+    ${p.note?`<div class="kv"><span>ملاحظة</span><b>${esc(p.note)}</b></div>`:''}
+    <div class="sect" style="margin:14px 0 4px"><h2 style="font-size:14px">الأصناف</h2><span class="tiny mut">${(p.lines||[]).length}</span></div>
+    ${(p.lines||[]).map(l=>`<div class="kv"><span>${esc(l.name)}<div class="tiny mut">${num(l.qty)} × ${money(l.cost)}</div></span><b>${money(num(l.qty)*num(l.cost))}</b></div>`).join('')}
+    <div class="kv"><span>الإجمالي</span><b>${money(t)}</b></div>
+    <div class="kv"><span>المدفوع</span><b>${money(pd)}</b></div>
+    <div class="kv"><span>الباقي (آجل)</span><b style="color:${rem>0?'var(--warn)':'var(--brand2)'}">${money(rem)}</b></div>
+    ${pays.length?`<div class="sect" style="margin:14px 0 4px"><h2 style="font-size:14px">دفعات على الفاتورة</h2><span class="tiny mut">${pays.length}</span></div>
+      ${pays.map(x=>`<div class="kv"><span>${fmtDate(x.at)}${x.note?' · '+esc(x.note):''}</span><b>${money(x.amount)}</b></div>`).join('')}`:''}
+    <button class="btn-main" id="pvPay" style="margin-top:14px"${rem>0?'':' disabled'}>+ سجل دفعة</button>
+    <div class="row2" style="margin-top:8px"><button class="btn-ghost" id="pvEdit">تعديل الفاتورة</button><button class="btn-ghost" id="pvDel" style="color:var(--bad)">مسح الفاتورة</button></div>
+    <button class="btn-ghost" id="pvClose" style="margin-top:8px;width:100%">إغلاق</button>`);
+  document.getElementById('pvClose').addEventListener('click',closeSheet);
+  const payBtn=document.getElementById('pvPay'); if(payBtn) payBtn.addEventListener('click',()=>paySheet(id));
+  document.getElementById('pvEdit').addEventListener('click',()=>purchaseSheet(id));
+  document.getElementById('pvDel').addEventListener('click',async()=>{
+    if(!confirm('تمسح فاتورة المشتريات #'+num(p.no)+'؟ ده مش هيأثر على المخزون.')) return;
+    try{
+      await purPush(purRec(p.id,'purchase',null,true));
+      const pays=(S.ppay||[]).filter(x=>x.pur===p.id);
+      for(const x of pays){ await purPush(purRec(x.id,'ppay',null,true)); }
+      S.pur=(S.pur||[]).filter(x=>x.id!==p.id); S.ppay=(S.ppay||[]).filter(x=>x.pur!==p.id);
+      closeSheet(); renderPurchases(); renderAll(); toast('اتمسحت');
+    }catch(e){ toast(String(e.message||e)); }
+  });
+}
+function paySheet(invId){
+  const p=(S.pur||[]).find(x=>x.id===invId); if(!p) return;
+  const rem=purLeftOf(p);
+  sheet(`<h2>تسجيل دفعة</h2>
+    <p class="small mut" style="margin:-4px 0 12px">فاتورة #${num(p.no)} · ${esc(supLabel(p.sup))} · الباقي ${money(rem)}</p>
+    <div class="field"><label>المبلغ المدفوع</label><input id="ppAmt" type="number" inputmode="decimal" placeholder="0"></div>
+    <div class="field"><label>التاريخ</label><input id="ppDate" type="date" value="${purDateVal(Date.now())}"></div>
+    <div class="field"><label>ملاحظة (اختياري)</label><input id="ppNote" placeholder="مثال: دفعة نقدية"></div>
+    <div class="row2"><button class="btn-ghost" id="ppCancel">إلغاء</button><button class="btn-main" id="ppSave">حفظ الدفعة</button></div>`);
+  document.getElementById('ppCancel').addEventListener('click',()=>invoiceSheet(invId));
+  document.getElementById('ppSave').addEventListener('click',async()=>{
+    const amt=num(document.getElementById('ppAmt').value);
+    if(!amt||amt<=0) return toast('اكتب المبلغ');
+    if(amt>rem+0.01) return toast('المبلغ أكبر من الباقي ('+money(rem)+')');
+    const obj={id:'ppay:'+uid(),pur:p.id,sup:p.sup,amount:amt,at:purDayStart(document.getElementById('ppDate').value),note:String(document.getElementById('ppNote').value||'').trim(),upd:Date.now()};
+    const btn=document.getElementById('ppSave'); btn.disabled=true; btn.textContent='بيحفظ…';
+    try{
+      await purPush(purRec(obj.id,'ppay',obj));
+      S.ppay=(S.ppay||[]).concat([obj]).sort((a,b)=>num(b.at)-num(a.at));
+      invoiceSheet(invId); renderPurchases(); renderAll(); toast('اتسجلت الدفعة');
+    }catch(e){ btn.disabled=false; btn.textContent='حفظ الدفعة'; toast(String(e.message||e)); }
+  });
+}
+
+/* ---------- التجار وكشف الحساب ---------- */
+function supplierSheet(id,fromInvoice){
+  const s=id?supOf(id):null;
+  sheet(`<h2>${s?'تعديل تاجر':'تاجر جديد'}</h2>
+    <div class="field"><label>اسم التاجر</label><input id="psName" value="${esc(s&&s.name||'')}" placeholder="مثال: مصنع النور"></div>
+    <div class="field"><label>التليفون (اختياري)</label><input id="psPhone" type="tel" inputmode="tel" value="${esc(s&&s.phone||'')}" placeholder="01xxxxxxxxx"></div>
+    <div class="field"><label>ملاحظة (اختياري)</label><input id="psNote" value="${esc(s&&s.note||'')}" placeholder="نوع البضاعة، مواعيد الدفع..."></div>
+    <div class="row2"><button class="btn-ghost" id="psCancel">إلغاء</button><button class="btn-main" id="psSave">حفظ</button></div>`);
+  document.getElementById('psCancel').addEventListener('click',()=>{ if(fromInvoice) purchaseSheet(null); else closeSheet(); });
+  document.getElementById('psSave').addEventListener('click',async()=>{
+    const name=String(document.getElementById('psName').value||'').trim();
+    if(!name) return toast('اكتب اسم التاجر');
+    const obj={id:s?s.id:('sup:'+uid()),name:name,phone:String(document.getElementById('psPhone').value||'').trim(),note:String(document.getElementById('psNote').value||'').trim(),upd:Date.now()};
+    const btn=document.getElementById('psSave'); btn.disabled=true; btn.textContent='بيحفظ…';
+    try{
+      await purPush(purRec(obj.id,'supplier',obj));
+      S.sup=(S.sup||[]).filter(x=>x.id!==obj.id).concat([obj]).sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'ar'));
+      renderPurchases(); renderAll();
+      if(fromInvoice){ purchaseSheet(null); toast('اتسجل التاجر — كمّل الفاتورة'); }
+      else if(s){ supSheet(obj.id); toast('اتحفظ'); }
+      else { closeSheet(); toast('اتسجل التاجر'); }
+    }catch(e){ btn.disabled=false; btn.textContent='حفظ'; toast(String(e.message||e)); }
+  });
+}
+function supSheet(id){
+  const s=supOf(id); if(!s) return;
+  const invs=supInvs(id).slice().sort((a,b)=>num(a.at)-num(b.at));
+  const t=supTotal(id), pd=supPaid(id), rem=Math.round((t-pd)*100)/100;
+  const pays=(S.ppay||[]).filter(x=>x.sup===id).sort((a,b)=>num(a.at)-num(b.at));
+  sheet(`<h2>كشف حساب: ${esc(s.name||'تاجر')}</h2>
+    ${s.phone?`<p class="small mut" style="margin:-4px 0 10px">${esc(s.phone)}</p>`:''}
+    <div class="kpi" style="margin-bottom:10px">
+      <div class="stat"><span>إجمالي المشتريات</span><b>${money(t)}</b><small>${invs.length?invs.length+' فاتورة':'مفيش فواتير'}</small></div>
+      <div class="stat gold"><span>الباقي عليه</span><b>${money(rem)}</b><small>${rem>0?'آجل':'مسدد بالكامل'}</small></div>
+    </div>
+    <div class="kv"><span>إجمالي المدفوع</span><b>${money(pd)}</b></div>
+    <div class="sect" style="margin:14px 0 4px"><h2 style="font-size:14px">الفواتير</h2></div>
+    ${invs.length?invs.map(p=>`<div class="kv" data-sinv="${esc(p.id)}" style="cursor:pointer"><span>#${num(p.no)} · ${fmtDate(p.at)}<div class="tiny mut">${(p.lines||[]).length} صنف · إجمالي ${money(purTotal(p))} · مدفوع ${money(purPaidOf(p))}</div></span><b style="color:${purLeftOf(p)>0?'var(--warn)':'var(--brand2)'}">${purLeftOf(p)>0?'باقي '+money(purLeftOf(p)):'مسددة'}</b></div>`).join(''):'<p class="tiny mut" style="margin:0">مفيش فواتير للتاجر ده لسه.</p>'}
+    ${pays.length?`<div class="sect" style="margin:14px 0 4px"><h2 style="font-size:14px">الدفعات</h2></div>
+      ${pays.map(x=>`<div class="kv"><span>${fmtDate(x.at)} · فاتورة #${num((S.pur.find(p=>p.id===x.pur)||{}).no)||'—'}${x.note?' · '+esc(x.note):''}</span><b>${money(x.amount)}</b></div>`).join('')}`:''}
+    ${s.note?`<p class="tiny mut" style="margin:10px 0 0">${esc(s.note)}</p>`:''}
+    <div class="row2" style="margin-top:14px"><button class="btn-ghost" id="psEdit">تعديل التاجر</button><button class="btn-ghost" id="psDel" style="color:var(--bad)">مسح التاجر</button></div>
+    <button class="btn-ghost" id="psClose" style="margin-top:8px;width:100%">إغلاق</button>`);
+  document.getElementById('psClose').addEventListener('click',closeSheet);
+  document.getElementById('psEdit').addEventListener('click',()=>supplierSheet(id));
+  $$('[data-sinv]').forEach(r=>r.addEventListener('click',()=>invoiceSheet(r.dataset.sinv)));
+  document.getElementById('psDel').addEventListener('click',async()=>{
+    if(invs.length) return toast('عنده '+invs.length+' فاتورة — امسح فواتيره الأول');
+    if(!confirm('تمسح التاجر «'+(s.name||'')+'»؟')) return;
+    try{
+      await purPush(purRec(s.id,'supplier',null,true));
+      S.sup=(S.sup||[]).filter(x=>x.id!==s.id);
+      closeSheet(); renderPurchases(); renderAll(); toast('اتمسح');
+    }catch(e){ toast(String(e.message||e)); }
+  });
+}
+
+/* ---------- تنقل الشاشة ---------- */
+function purGo(tab){
+  const vm=document.getElementById('view-main'), vp=document.getElementById('view-pur');
+  if(!vm||!vp) return;
+  $$('#dTabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
+  vm.classList.toggle('active',tab==='main');
+  vp.classList.toggle('active',tab==='pur');
+  try{ localStorage.setItem('kzd_tab',tab); }catch(e){}
+  if(tab==='pur'){ renderPurchases(); purLoad().then(()=>renderPurchases()); }
+}
+function purSub(which){
+  const a=document.getElementById('pane-inv'), b=document.getElementById('pane-sup');
+  if(!a||!b) return;
+  $$('#pSubTabs button').forEach(x=>x.classList.toggle('on',x.dataset.psub===which));
+  a.classList.toggle('hidden',which!=='inv');
+  b.classList.toggle('hidden',which!=='sup');
+}
+document.getElementById('dTabs').addEventListener('click',e=>{const b=e.target.closest('button'); if(b) purGo(b.dataset.tab);});
+document.getElementById('pSubTabs').addEventListener('click',e=>{const b=e.target.closest('button'); if(b) purSub(b.dataset.psub);});
+document.getElementById('pAddInv').addEventListener('click',()=>purchaseSheet(null));
+document.getElementById('pAddSup').addEventListener('click',()=>supplierSheet(null));
+
 /* ---------- dashboard lock ---------- */
 const LKD={buf:'',len:4};
 async function dsha(t){
@@ -711,6 +1091,7 @@ async function dOpen(){
   try{ sessionStorage.setItem('kzd_unlocked','1'); }catch(e){}
   await loadData();
   renderAll();
+  try{ if(localStorage.getItem('kzd_tab')==='pur') purGo('pur'); }catch(e){}
 }
 /* auto-lock: any time the dashboard goes out of view it locks again */
 function dLockNow(){
@@ -834,6 +1215,7 @@ async function dashSync(){
 async function loadData(){
   await loadLocal();
   try{ await dashSync(); }catch(e){ console.error(e); }
+  try{ await purLoad(); }catch(e){ console.error(e); }
   fixQty();
 }
 setInterval(()=>{ if(!document.hidden) dashSync(); },20000);
@@ -855,6 +1237,7 @@ async function boot(){
   document.getElementById('dashBody').classList.remove('hidden');
   await loadData();
   renderAll();
+  try{ if(localStorage.getItem('kzd_tab')==='pur') purGo('pur'); }catch(e){}
 }
 boot();
 </script>
