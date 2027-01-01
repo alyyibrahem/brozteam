@@ -399,6 +399,7 @@ body{background:linear-gradient(180deg,#FAF8F4 0,#F5F3EE 260px) fixed}
       <p class="small mut" style="margin:0 0 10px">كل جهاز بيختار بيبيع إزاي. الأونلاين بياخد سعر الأونلاين لو متسجل للصنف، ولو مش متسجل بياخد سعر المحل. المخزون واحد للاتنين.</p>
       <div class="row2"><button class="btn-soft" id="btnModeShop">المحل</button><button class="btn-soft" id="btnModeOnline">أونلاين</button></div>
       <p class="tiny mut" id="modeNote" style="margin:8px 0 0"></p>
+      <button class="btn-ghost" id="btnPeopleSet" style="margin-top:10px;width:100%">الأسماء (اللي بيفتحوا الورديات)</button>
       <button class="btn-ghost" id="btnSyncNow" style="margin-top:10px;width:100%">زامن دلوقتي</button>
       <p class="tiny mut" id="syncNote" style="margin:8px 0 0"></p>
     </div>
@@ -897,6 +898,7 @@ $('#btnCheckout').addEventListener('click',async()=>{
     if(num(it.qty)<l.qty) return toast('الكمية مش متاحة: '+it.name);
   }
   const curShift=await ensureShift();
+  if(!curShift) return;
   const sale={id:uid(),no:nextSaleNo(),at:Date.now(),shift:curShift.id,ch:(S.mode||'shop'),
     lines:S.cart.map(l=>({itemId:l.itemId,code:l.code,name:l.name,size:l.size,color:l.color,price:num(l.price),qty:l.qty,cost:num((S.items.find(x=>x.id===l.itemId)||{}).cost)})),
     sub:t.sub,disc:t.disc,total:t.total,pay:S.pay,phone:''};
@@ -927,7 +929,7 @@ function openListHTML(){
   const opn=openShifts(); if(!opn.length) return '';
   return `<div class="card" style="margin-bottom:10px">
       <div class="sect" style="margin:0 0 6px"><h2>ورديات مفتوحة</h2><span class="chip">${opn.length}</span></div>
-      ${opn.map(x=>{const q=shiftStats(x);const cur=(S.curShift===x.id);return `<div class="kv" style="align-items:center"><span>وردية #${x.no} · ${fmtDate(x.start)} ${fmtTime(x.start)} · ${shiftModeName(x)}${x.dev?' · '+esc(x.dev):''}<div class="tiny mut">${q.bills} فاتورة · ${money(q.rev)}${cur?' · الشغالة دلوقتي':''}</div></span><b><button class="btn-soft" data-res="${x.id}" style="padding:6px 12px">كمّل</button></b></div>`;}).join('')}
+      ${opn.map(x=>{const q=shiftStats(x);const cur=(S.curShift===x.id);return `<div class="kv" style="align-items:center"><span>وردية #${x.no}${x.by?' · '+esc(x.by):''} · ${fmtDate(x.start)} ${fmtTime(x.start)} · ${shiftModeName(x)}${x.dev?' · '+esc(x.dev):''}<div class="tiny mut">${q.bills} فاتورة · ${money(q.rev)}${cur?' · الشغالة دلوقتي':''}</div></span><b><button class="btn-soft" data-res="${x.id}" style="padding:6px 12px">كمّل</button></b></div>`;}).join('')}
     </div>`;
 }
 const shiftSales=sh=>S.sales.filter(s=>s.shift===sh.id);
@@ -942,12 +944,35 @@ function shiftStats(sh){
 }
 const saveShifts=()=>{ const p=dbPut('meta',{k:'shifts',v:S.shifts}); scheduleSync(); return p; };
 function nextShiftNo(){ return (S.shifts||[]).reduce((a,x)=>Math.max(a,Number(x.no)||0),0)+1; }
+function pickPerson(){
+  return new Promise(res=>{
+    const list=(S.people||[]).slice();
+    sheet(`<h2>مين اللي فاتح الوردية؟</h2>
+      <p class="small mut" style="margin:-4px 0 12px">اختار الاسم من القائمة، أو اكتب اسم جديد وهيتحفظ في الأسماء.</p>
+      ${list.length?`<div class="sizes" id="pkNames" style="margin-bottom:12px">${list.map(n=>`<button data-n="${esc(n)}">${esc(n)}</button>`).join('')}</div>`:''}
+      <div class="field"><label>أو اكتب اسم</label><input id="pkName" placeholder="اسم اللي فاتح الوردية" autocomplete="off"></div>
+      <div class="row2"><button class="btn-ghost" id="pkCancel">إلغاء</button><button class="btn-main" id="pkOk">افتح الوردية</button></div>`);
+    let done=false;
+    const fin=v=>{ if(done) return; done=true; res(v); };
+    $$('#sheet #pkNames button').forEach(b=>b.addEventListener('click',()=>{
+      const n=b.dataset.n||''; if(!n) return; closeSheet(); fin(n);
+    }));
+    $('#pkCancel').addEventListener('click',()=>{ closeSheet(); fin(null); });
+    $('#pkOk').addEventListener('click',()=>{
+      const v=($('#pkName').value||'').trim(); if(!v) return toast('اكتب الاسم الأول');
+      closeSheet(); fin(v);
+    });
+  });
+}
 async function ensureShift(){
   let sh=openShift();
   if(sh&&(sh.mode||'shop')===(S.mode||'shop')) return sh;
   const same=shiftForMode(S.mode||'shop');
   if(same){ S.curShift=same.id; await saveCurShift(); return same; }
-  sh={id:uid(),no:nextShiftNo(),start:Date.now(),end:null,mode:(S.mode||'shop'),dev:devLabel()};
+  const who=await pickPerson();
+  if(!who) return null;
+  if(!(S.people||[]).includes(who)){ addPerson(who); }
+  sh={id:uid(),no:nextShiftNo(),start:Date.now(),end:null,mode:(S.mode||'shop'),dev:devLabel(),by:who};
   S.shifts.unshift(sh);
   S.curShift=sh.id; await saveCurShift();
   await saveShifts();
@@ -976,7 +1001,7 @@ function resumePrompt(){
   const list=openShifts(); if(!list.length) return;
   const sh=shiftForMode(S.mode||'shop')||list[0]; const st=shiftStats(sh);
   sheet(`<h2>تكمّل وردية ${fmtTime(sh.start)}؟</h2>
-    <p class="small mut" style="margin:-4px 0 12px">وردية #${sh.no} · ${fmtDate(sh.start)} · وضع ${shiftModeName(sh)}${sh.dev?' · '+esc(sh.dev):''} — لسه مفتوحة.</p>
+    <p class="small mut" style="margin:-4px 0 12px">وردية #${sh.no}${sh.by?' · '+esc(sh.by):''} · ${fmtDate(sh.start)} · وضع ${shiftModeName(sh)}${sh.dev?' · '+esc(sh.dev):''} — لسه مفتوحة.</p>
     <div class="kv"><span>الفواتير</span><b>${st.bills}</b></div>
     <div class="kv"><span>الإجمالي</span><b>${money(st.rev)}</b></div>
     <button class="btn-main" id="rsGo" style="margin-top:14px">كمّل الوردية</button>
@@ -987,7 +1012,7 @@ function resumePrompt(){
   $('#rsLater').addEventListener('click',closeSheet);
 }
 async function shiftOpenNow(){
-  const sh=await ensureShift();
+  const sh=await ensureShift(); if(!sh) return;
   renderShift(); renderReport();
   toast('وردية #'+sh.no+' فتحت');
 }
@@ -1000,7 +1025,7 @@ function shiftSheet(sh){
   const ss=shiftSales(sh).slice().sort((a,b)=>b.at-a.at);
   const ee=shiftExps(sh).slice().sort((a,b)=>b.at-a.at);
   sheet(`<h2>وردية #${sh.no}${sh.end?'':' · مفتوحة'}</h2>
-    <p class="small mut" style="margin:-4px 0 12px">من ${fmtTime(sh.start)}${sh.end?' لـ '+fmtTime(sh.end):' · لسه شغالة'} · ${fmtDate(sh.start)} · وضع ${shiftModeName(sh)}${sh.dev?' · '+esc(sh.dev):''}</p>
+    <p class="small mut" style="margin:-4px 0 12px">${sh.by?'اللي فاتحها: '+esc(sh.by)+' · ':''}من ${fmtTime(sh.start)}${sh.end?' لـ '+fmtTime(sh.end):' · لسه شغالة'} · ${fmtDate(sh.start)} · وضع ${shiftModeName(sh)}${sh.dev?' · '+esc(sh.dev):''}</p>
     <div class="kv"><span>عدد الفواتير</span><b>${st.bills}</b></div>
     <div class="kv"><span>القطع المباعة</span><b>${st.pieces}</b></div>
     <div class="kv"><span>الإيراد</span><b>${money(st.rev)}</b></div>
@@ -1030,7 +1055,7 @@ function renderShift(){
   if(now){
     const st=shiftStats(now);
     box.innerHTML=openListHTML()+`<div class="card">
-      <div class="sect" style="margin:0 0 6px"><h2>وردية مفتوحة · #${now.no}</h2><span class="chip">من ${fmtTime(now.start)}</span></div>
+      <div class="sect" style="margin:0 0 6px"><h2>وردية مفتوحة · #${now.no}${now.by?' · '+esc(now.by):''}</h2><span class="chip">من ${fmtTime(now.start)}</span></div>
       <div class="kv"><span>الفواتير</span><b>${st.bills}</b></div>
       <div class="kv"><span>الإيراد</span><b>${money(st.rev)}</b></div>
       <div class="kv"><span>المصاريف</span><b style="color:var(--bad)">${st.exp?'-'+money(st.exp):money(0)}</b></div>
@@ -1073,7 +1098,7 @@ function renderShift(){
     return `<li class="item" data-id="${x.id}">
       <div class="ithumb" style="font-size:12px">${x.no}</div>
       <div class="imain"><div class="iname">وردية #${x.no}${x.end?'':' · مفتوحة'}</div>
-        <div class="imeta"><span class="chip">${fmtTime(x.start)}${x.end?' → '+fmtTime(x.end):''}</span><span class="chip">${q.bills} فاتورة</span></div></div>
+        <div class="imeta"><span class="chip">${fmtTime(x.start)}${x.end?' → '+fmtTime(x.end):''}</span><span class="chip">${q.bills} فاتورة</span>${x.by?`<span class="chip">${esc(x.by)}</span>`:''}${x.end?'':`<span class="chip low">مفتوحة</span>`}</div></div>
       <span class="chip ${q.net>=0?'':'out'}">${money(q.net)}</span></li>`;
   }).join(''):`<li class="empty"><b>مفيش ورديات الشهر ده</b>أول وردية هتظهر هنا</li>`;
   $$('#shiftList .item').forEach(el=>el.addEventListener('click',()=>{
@@ -1118,7 +1143,7 @@ function advSheet(id){
     const amt=num($('#adAmt').value);
     if(!name) return toast('اكتب الاسم');
     if(!amt) return toast('اكتب المبلغ');
-    const sh2=await ensureShift();
+    const sh2=await ensureShift(); if(!sh2) return;
     addPerson(name);
     S.advances=S.advances||[];
     S.advances.push({id:uid(),at:Date.now(),name,amount:amt,note:($('#adNote').value||'').trim(),shift:sh2.id});
@@ -1138,6 +1163,7 @@ function peopleSheet(){
     </div>
     <ul class="list">${list.length?list.map((n,i)=>`<li class="item"><div class="ithumb" style="font-size:12px">${esc((n||'?').slice(0,1))}</div>
       <div class="imain"><div class="iname">${esc(n)}</div></div>
+      <button class="btn-ghost small" data-edit="${i}" style="padding:6px 10px">تعديل</button>
       <button class="btn-ghost small" data-del="${i}" style="padding:6px 10px">مسح</button></li>`).join(''):'<li class="empty"><b>مفيش أسماء لسه</b>ضيف أول اسم من فوق</li>'}</ul>
     <button class="btn-ghost" id="ppClose" style="margin-top:10px;width:100%">إغلاق</button>`);
   $('#ppClose').addEventListener('click',closeSheet);
@@ -1146,6 +1172,12 @@ function peopleSheet(){
   $('#ppName').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); doAdd(); } });
   $$('#sheet [data-del]').forEach(b=>b.addEventListener('click',async()=>{
     S.people=S.people.filter((_,i)=>i!==+b.dataset.del); await savePeople(); peopleSheet();
+  }));
+  $$('#sheet [data-edit]').forEach(b=>b.addEventListener('click',async()=>{
+    const i=+b.dataset.edit; const cur=(S.people||[])[i]||'';
+    const nv=prompt('الاسم الجديد', cur);
+    const v=(nv||'').trim(); if(!v||v===cur) return;
+    S.people=(S.people||[]).map((n,k)=>k===i?v:n); await savePeople(); peopleSheet(); toast('اتعدل');
   }));
 }
 $('#btnShiftAdv').addEventListener('click',()=>advSheet());
@@ -1485,6 +1517,7 @@ function renderReport(){
 $('#btnModeShop').addEventListener('click',()=>{ setMode('shop'); renderAll(); toast('الوضع: المحل'); });
 $('#btnModeOnline').addEventListener('click',()=>{ setMode('online'); renderAll(); toast('الوضع: أونلاين'); });
 $('#btnSyncNow').addEventListener('click',()=>{ SY.err=''; syncNow(); toast('بيزامن…'); });
+$('#btnPeopleSet').addEventListener('click',()=>peopleSheet());
 $('#btnSaveSet').addEventListener('click',async()=>{
   S.settings.shop=$('#setShop').value.trim()||'محل الملابس';
   S.settings.cur=$('#setCur').value.trim()||'ج.م';
