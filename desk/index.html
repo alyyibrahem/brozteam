@@ -510,7 +510,7 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const num=n=>Math.round((Number(n)||0)*100)/100;
 const money=n=>num(n).toLocaleString('en-US',{maximumFractionDigits:2})+' '+(S.settings.cur||'ج.م');
 const DEF={shop:'BROZ TEAM',cur:'ج.م',low:3,nextNo:1001,onlineMin:3};
-const S={items:[],sales:[],settings:Object.assign({},DEF),cart:[],pay:'cash',tab:'sell',q:'',installEvt:null,lastExport:0,expenses:[],closes:{},shifts:[],advances:[],people:[],peopleUpd:0,tomb:[],mode:'',syncBusy:false,syncErr:'',lastSync:0,reviews:[]};
+const S={items:[],sales:[],settings:Object.assign({},DEF),cart:[],pay:'cash',tab:'sell',q:'',installEvt:null,lastExport:0,expenses:[],closes:{},shifts:[],advances:[],people:[],peopleUpd:0,tomb:[],mode:'',syncBusy:false,syncErr:'',lastSync:0};
 
 const dayKey=ts=>{const d=new Date(ts);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
 const fmtTime=ts=>{const d=new Date(ts);let h=d.getHours();const ap=h>=12?'م':'ص';h=h%12||12;return h+':'+String(d.getMinutes()).padStart(2,'0')+' '+ap;};
@@ -586,11 +586,7 @@ function saveSyncState(){ dbPut('meta',{k:'syncState',v:{pull:SY.pull,push:SY.pu
 function allRecs(){
   const out=[], now=Date.now();
   (S.items||[]).forEach(i=>out.push({id:i.id,kind:'item',shop:SYNC.shop,upd:i.upd||i.at||now,del:false,data:i}));
-  (S.sales||[]).forEach(x=>{
-    if(x.st==='pending') return;
-    if(x.st==='review'){ out.push({id:'rv:'+x.id,kind:'review',shop:SYNC.shop,upd:x.at||now,del:false,data:x}); return; }
-    out.push({id:x.id,kind:'sale',shop:SYNC.shop,upd:x.at||now,del:false,data:x});
-  });
+  (S.sales||[]).forEach(x=>out.push({id:x.id,kind:'sale',shop:SYNC.shop,upd:x.at||now,del:false,data:x}));
   (S.shifts||[]).forEach(x=>out.push({id:x.id,kind:'shift',shop:SYNC.shop,upd:x.end||x.start||now,del:false,data:x}));
   (S.expenses||[]).forEach(x=>out.push({id:x.id,kind:'exp',shop:SYNC.shop,upd:x.at||now,del:false,data:x}));
   (S.advances||[]).forEach(x=>out.push({id:x.id,kind:'adv',shop:SYNC.shop,upd:x.at||now,del:false,data:x}));
@@ -644,13 +640,6 @@ function applyRec(row){
     if(row.upd<(S.settings.upd||0)) return false;
     S.settings=Object.assign({},DEF,d); dbPut('meta',{k:'settings',v:S.settings}); return true;
   }
-  if(k==='review'){
-    S.reviews=S.reviews||[];
-    const i=S.reviews.findIndex(x=>x.id===id);
-    if(row.del){ if(i>=0){ S.reviews.splice(i,1); return true; } return false; }
-    if(i<0){ S.reviews.push(d); return true; }
-    S.reviews[i]=d; return true;
-  }
   if(k==='close'){
     const mk=id.indexOf('close:')===0?id.slice(6):id;
     const cur=(S.closes||{})[mk];
@@ -676,36 +665,9 @@ async function syncNow(){
   if(SY.busy) return;
   if(!navigator.onLine){ SY.err='offline'; paintSync(); return; }
   SY.busy=true; S.syncBusy=true; paintSync();
-  try{ await syncPull(); await processPending(); await syncPush(); SY.err=''; SY.last=Date.now(); saveSyncState(); }
+  try{ await syncPull(); await syncPush(); SY.err=''; SY.last=Date.now(); saveSyncState(); }
   catch(e){ SY.err=String((e&&e.message)||e); }
   SY.busy=false; S.syncBusy=false; paintSync();
-}
-async function reserveSale(sale){
-  const r=await fetch(SYNC.url+'/rpc/reserve_sale',{method:'POST',headers:syncHdr(),body:JSON.stringify({p_sale:sale,p_upd:sale.at})});
-  if(!r.ok) throw new Error('reserve '+r.status);
-  const j=await r.json();
-  return !!(j&&j.ok===true);
-}
-async function reserveAndConfirm(sale){
-  let ok=false, net=true;
-  try{ ok=await reserveSale(sale); }catch(e){ net=false; }
-  if(net&&ok){ sale.st='ok'; await dbPut('sales',sale); return; }
-  if(!net){ sale.st='pending'; await dbPut('sales',sale); renderAll(); scheduleSync(); return; }
-  await dbDel('sales',sale.id);
-  S.sales=(S.sales||[]).filter(x=>x.id!==sale.id);
-  recalcStock(); renderAll();
-  try{ closeSheet(); }catch(e){}
-  toast('القطعة دي خلصت من المخزون — البيعة اتلغت');
-}
-async function processPending(){
-  const pend=(S.sales||[]).filter(s=>s.st==='pending');
-  for(const s of pend){
-    let ok=false;
-    try{ ok=await reserveSale(s); }catch(e){ return; }
-    s.st=ok?'ok':'review';
-    await dbPut('sales',s);
-    if(!ok) scheduleSync();
-  }
 }
 let syncT=null;
 function scheduleSync(){ clearTimeout(syncT); syncT=setTimeout(()=>syncNow(),1500); }
@@ -949,7 +911,7 @@ $('#btnCheckout').addEventListener('click',async()=>{
     if(num(it.qty)<l.qty) return toast('الكمية مش متاحة: '+it.name);
   }
   const curShift=await ensureShift();
-  const sale={id:uid(),no:nextSaleNo(),at:Date.now(),shift:curShift.id,ch:(S.mode||'shop'),st:'ok',
+  const sale={id:uid(),no:nextSaleNo(),at:Date.now(),shift:curShift.id,ch:(S.mode||'shop'),
     lines:S.cart.map(l=>({itemId:l.itemId,code:l.code,name:l.name,size:l.size,color:l.color,price:num(l.price),qty:l.qty,cost:num((S.items.find(x=>x.id===l.itemId)||{}).cost)})),
     sub:t.sub,disc:t.disc,total:t.total,pay:S.pay,phone:''};
   try{
@@ -960,7 +922,6 @@ $('#btnCheckout').addEventListener('click',async()=>{
     recalcStock();
     renderAll(); scheduleSync();
     receiptSheet(sale);
-    reserveAndConfirm(sale);
   }catch(e){ console.error(e); toast('حصلت مشكلة، البيع ماتمّش'); }
 });
 
@@ -1055,14 +1016,6 @@ function renderShift(){
       ${last?`<p class="tiny mut" style="margin:12px 0 0">آخر وردية: #${last.no} — ${last.end?'قفلت '+fmtTime(last.end):'مفتوحة'}</p>`:''}
     </div>`;
     $('#btnShiftOpen').addEventListener('click',shiftOpenNow);
-  }
-  const rv=(S.sales||[]).filter(x=>x.st==='review'||x.st==='pending').sort((a,b)=>b.at-a.at);
-  if(rv.length){
-    box.insertAdjacentHTML('beforeend',`<div class="card" style="border-color:#F3C3C3">
-      <div class="sect" style="margin:0 0 6px"><h2>مبيعات محتاجة مراجعة</h2><span class="chip out">${rv.length}</span></div>
-      <p class="tiny mut" style="margin:0 0 8px">الكمية كانت مش متاحة على السيرفر وقت البيع. راجعها وشوف ترجع القطعة ولا تكمل.</p>
-      ${rv.map(x=>`<div class="kv"><span>فاتورة #${x.no} · ${fmtDate(x.at)} ${fmtTime(x.at)}</span><b>${money(x.total)} ${x.st==='pending'?'<span class="tiny mut">(هيتأكد)</span>':'<span class="tiny mut">(مراجعة)</span>'}</b></div>`).join('')}
-    </div>`);
   }
   const ex=now?shiftExps(now).slice().sort((a,b)=>b.at-a.at):[];
   $('#shiftExpList').innerHTML=ex.length?ex.map(e=>`<li class="item" data-id="${e.id}">
@@ -1489,7 +1442,7 @@ function renderReport(){
   $('#repSales').innerHTML=ts.length?ts.map(s=>`<li class="item" data-id="${s.id}">
       <div class="ithumb" style="font-size:12px">${s.no}</div>
       <div class="imain"><div class="iname">${money(s.total)}</div>
-        <div class="imeta"><span class="chip">${fmtTime(s.at)}</span><span class="chip">${s.pay==='wallet'?'محفظة':'كاش'}</span><span class="chip">${s.lines.reduce((a,l)=>a+l.qty,0)} قطعة</span>${s.st==='pending'?'<span class="chip low">هيتأكد لما النت يرجع</span>':''}${s.st==='review'?'<span class="chip out">محتاجة مراجعة</span>':''}</div></div>
+        <div class="imeta"><span class="chip">${fmtTime(s.at)}</span><span class="chip">${s.pay==='wallet'?'محفظة':'كاش'}</span><span class="chip">${s.lines.reduce((a,l)=>a+l.qty,0)} قطعة</span></div></div>
     </li>`).join(''):`<li class="empty"><b>مفيش فواتير النهاردة</b>أول ما تبيع هتلاقيها هنا</li>`;
   $$('#repSales .item').forEach(el=>el.addEventListener('click',()=>{
     const s=S.sales.find(x=>x.id===el.dataset.id); if(s) saleSheet(s); }));
