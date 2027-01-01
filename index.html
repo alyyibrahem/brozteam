@@ -1284,7 +1284,7 @@ function renderStock(){
     return `<li class="item" data-id="${i.id}">
       <div class="ithumb">${esc((i.name||'?').slice(0,1))}</div>
       <div class="imain"><div class="iname">${esc(i.name)}</div>
-        <div class="imeta">${i.size?`<span class="chip">${esc(i.size)}</span>`:''}${i.color?`<span class="chip">${esc(i.color)}</span>`:''}<span class="chip">${esc(i.code||'بدون كود')}</span>${txt?`<span class="chip ${cls}">${txt}</span>`:''}</div>
+        <div class="imeta">${i.size?`<span class="chip">${esc(i.size)}</span>`:''}${i.color?`<span class="chip">${esc(i.color)}</span>`:''}<span class="chip">${esc(i.code||'بدون كود')}</span>${txt?`<span class="chip ${cls}">${txt}</span>`:''}${chanChip(i)}</div>
       </div>
       <div class="iprice"><b>${money(i.price)}</b><div>${qty} في المخزن</div></div>
     </li>`;}).join(''):`<li class="empty"><b>مفيش قطع</b>اضغط «قطعة جديدة» وابدأ</li>`;
