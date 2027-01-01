@@ -303,7 +303,7 @@ body{background:linear-gradient(180deg,#FAF8F4 0,#F5F3EE 260px) fixed}
       <div class="sect" style="margin:0 0 8px"><h2>مصروفات التأسيس</h2><button class="linkbtn" id="dAddSetup">+ مصروف تأسيس</button></div>
       <p class="tiny mut" style="margin:0 0 10px">بتتسجل مرة واحدة، وجزء من رأس المال اللي اتدفع. مش بتتحسب في مصاريف الشهر ولا بتنقص من ربح الشهر.</p>
       <div class="kv"><span>إجمالي مصروفات التأسيس</span><b id="dSetupTotal">0</b></div>
-      <div class="kv"><span>المتبقي من رأس المال</span><b id="dSetupLeft">0</b></div>
+      <div class="kv" id="dSetupLeftRow"><span>المتبقي من رأس المال</span><b id="dSetupLeft">0</b></div>
       <div id="dSetupList" style="margin-top:8px"></div>
     </div>
 
@@ -552,6 +552,8 @@ function renderSetup(){
   const cap=partners().reduce((a,x)=>a+num(x.capital),0);
   const el=document.getElementById('dSetupTotal'); if(!el) return;
   el.textContent=money(tot);
+  const lr=document.getElementById('dSetupLeftRow');
+  if(lr) lr.style.display=cap>0?'':'none';
   document.getElementById('dSetupLeft').textContent=money(cap-tot);
   document.getElementById('dSetupList').innerHTML=l.length? l.map((x,i)=>
     `<div class="kv" data-si="${i}" style="cursor:pointer"><span>${esc(x.note||'مصروف تأسيس')}${x.kind?' · '+esc(x.kind):''}<div class="tiny mut">${fmtDate(x.at)}</div></span><b>${money(x.amount)}</b></div>`
