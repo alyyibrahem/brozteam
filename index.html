@@ -485,7 +485,7 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const num=n=>Math.round((Number(n)||0)*100)/100;
 const money=n=>num(n).toLocaleString('en-US',{maximumFractionDigits:2})+' '+(S.settings.cur||'ج.م');
 const DEF={shop:'BROZ TEAM',cur:'ج.م',low:3,nextNo:1001,onlineMin:3};
-const S={items:[],sales:[],settings:Object.assign({},DEF),cart:[],pay:'cash',tab:'sell',q:'',installEvt:null,lastExport:0,expenses:[],closes:{},shifts:[],advances:[],people:[],peopleUpd:0,tomb:[],mode:'',syncBusy:false,syncErr:'',lastSync:0};
+const S={items:[],sales:[],settings:Object.assign({},DEF),cart:[],pay:'cash',tab:'sell',q:'',installEvt:null,lastExport:0,expenses:[],closes:{},shifts:[],advances:[],people:[],peopleUpd:0,tomb:[],mode:'',syncBusy:false,syncErr:'',lastSync:0,curShift:''};
 
 const dayKey=ts=>{const d=new Date(ts);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
 const fmtTime=ts=>{const d=new Date(ts);let h=d.getHours();const ap=h>=12?'م':'ص';h=h%12||12;return h+':'+String(d.getMinutes()).padStart(2,'0')+' '+ap;};
@@ -532,13 +532,15 @@ const SY={pull:0,push:0,busy:false,last:0,err:''};
 const syncHdr=()=>({'apikey':SYNC.key,'Authorization':'Bearer '+SYNC.key,'Content-Type':'application/json','x-shop':SYNC.shop});
 const modeName=()=>S.mode==='online'?'أونلاين':'المحل';
 function setMode(m){ S.mode=m; try{ localStorage.setItem('kz_mode',m); }catch(e){} }
-function salePrice(it){ const on=num(it.pOnline); return (S.mode==='online'&&on>0)?on:num(it.price); }
+function effMode(){ const sh=openShift(); return (sh&&sh.mode)?sh.mode:(S.mode||'shop'); }
+function salePrice(it){ const on=num(it.pOnline); return (effMode()==='online'&&on>0)?on:num(it.price); }
 function onlineMin(){ return S.settings.onlineMin==null?3:num(S.settings.onlineMin); }
 function chanOk(it){
   const m=it.ch||'both';
-  if(m==='shop') return S.mode!=='online';
-  if(m==='online') return S.mode==='online';
-  if(S.mode==='online' && num(it.qty)<=onlineMin()) return false;
+  const md=effMode();
+  if(m==='shop') return md!=='online';
+  if(m==='online') return md==='online';
+  if(md==='online' && num(it.qty)<=onlineMin()) return false;
   return true;
 }
 const chanChip=it=>it.ch==='shop'?'<span class="chip">محل بس</span>':(it.ch==='online'?'<span class="chip">أونلاين بس</span>':'');
@@ -653,7 +655,7 @@ function startSync(){
   syncNow();
 }
 function paintSync(){
-  const mc=$('#modeChip'); if(mc) mc.textContent='وضع: '+modeName();
+  const mc=$('#modeChip'); const _s=openShift(); if(mc) mc.textContent='وضع: '+(effMode()==='online'?'أونلاين':'المحل')+(_s?(' · وردية #'+_s.no):'');
   const el=$('#syncChip'); if(!el) return;
   let t='متزامن', bad=false;
   if(!navigator.onLine){ t='أوفلاين'; bad=true; }
@@ -718,6 +720,8 @@ async function boot(){
     if(ss&&ss.v){ SY.pull=ss.v.pull||0; SY.push=ss.v.push||0; S.peopleUpd=ss.v.peopleUpd||0; }
     const tb=await dbGet('meta','tomb');
     S.tomb=(tb&&Array.isArray(tb.v))?tb.v:[];
+    const cs=await dbGet('meta','curShift');
+    S.curShift=(cs&&typeof cs.v==='string')?cs.v:'';
     try{ S.mode=localStorage.getItem('kz_mode')||''; }catch(e){ S.mode=''; }
     askPersist();
   }catch(e){ console.error(e); toast('مشكلة في فتح البيانات'); }
@@ -725,7 +729,8 @@ async function boot(){
   renderAll();
   registerSW();
   startSync();
-  if(!S.mode) modeSheet();
+  if(!S.mode){ modeSheet(); return; }
+  if(openShifts().length) resumePrompt();
 }
 
 /* ---------- tabs ---------- */
@@ -747,7 +752,8 @@ $('#lowBanner').addEventListener('click',()=>go('report'));
 
 /* ---------- render: all ---------- */
 function renderAll(){
-  const _mc=$('#modeChip'); if(_mc) _mc.textContent='وضع: '+modeName();
+  if(S.curShift && !openShift()){ S.curShift=''; saveCurShift(); }
+  const _mc=$('#modeChip'); if(_mc) _mc.textContent='وضع: '+(effMode()==='online'?'أونلاين':'المحل')+(openShift()?(' · وردية #'+openShift().no):'');
   paintSync();
   $$('.brandName').forEach(el=>{el.textContent=S.settings.shop||'BROZ TEAM';});
   $('#shopSub').textContent='بيع ومخزون';
@@ -903,7 +909,18 @@ $('#btnCheckout').addEventListener('click',async()=>{
 
 /* ---------- shifts (ورديات) ---------- */
 const monthKeyOf=ts=>{const d=new Date(ts);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');};
-const openShift=()=>(S.shifts||[]).find(x=>!x.end)||null;
+const devLabel=()=>(typeof innerWidth!=='undefined'&&innerWidth>=900)?'لابتوب':'موبايل';
+const shiftModeName=sh=>((sh&&sh.mode)==='online')?'أونلاين':'المحل';
+const openShifts=()=>(S.shifts||[]).filter(x=>!x.end).sort((a,b)=>b.start-a.start);
+const openShift=()=>{ const id=S.curShift||''; return (S.shifts||[]).find(x=>x.id===id&&!x.end)||null; };
+const saveCurShift=()=>dbPut('meta',{k:'curShift',v:S.curShift||''});
+function openListHTML(){
+  const opn=openShifts(); if(!opn.length) return '';
+  return `<div class="card" style="margin-bottom:10px">
+      <div class="sect" style="margin:0 0 6px"><h2>ورديات مفتوحة</h2><span class="chip">${opn.length}</span></div>
+      ${opn.map(x=>{const q=shiftStats(x);const cur=(S.curShift===x.id);return `<div class="kv" style="align-items:center"><span>وردية #${x.no} · ${fmtDate(x.start)} ${fmtTime(x.start)} · ${shiftModeName(x)}${x.dev?' · '+esc(x.dev):''}<div class="tiny mut">${q.bills} فاتورة · ${money(q.rev)}${cur?' · الشغالة دلوقتي':''}</div></span><b><button class="btn-soft" data-res="${x.id}" style="padding:6px 12px">كمّل</button></b></div>`;}).join('')}
+    </div>`;
+}
 const shiftSales=sh=>S.sales.filter(s=>s.shift===sh.id);
 const shiftExps=sh=>(S.expenses||[]).filter(e=>e.shift===sh.id);
 const shiftAdvs=sh=>(S.advances||[]).filter(a=>a.shift===sh.id);
@@ -919,10 +936,42 @@ function nextShiftNo(){ return (S.shifts||[]).reduce((a,x)=>Math.max(a,Number(x.
 async function ensureShift(){
   let sh=openShift();
   if(sh) return sh;
-  sh={id:uid(),no:nextShiftNo(),start:Date.now(),end:null};
+  sh={id:uid(),no:nextShiftNo(),start:Date.now(),end:null,mode:(S.mode||'shop'),dev:devLabel()};
   S.shifts.unshift(sh);
+  S.curShift=sh.id; await saveCurShift();
   await saveShifts();
   return sh;
+}
+async function resumeShift(id){
+  const sh=(S.shifts||[]).find(x=>x.id===id&&!x.end); if(!sh) return;
+  S.curShift=sh.id; await saveCurShift();
+  closeSheet(); renderAll();
+  toast('كمّلت وردية #'+sh.no);
+}
+async function closeShiftById(id){
+  const sh=(S.shifts||[]).find(x=>x.id===id&&!x.end); if(!sh) return false;
+  const st=shiftStats(sh);
+  if(!confirm('تقفل وردية #'+sh.no+'؟\n\nفواتير: '+st.bills+'\nإيراد: '+money(st.rev)+'\nمصاريف: '+money(st.exp)+'\nالصافي: '+money(st.net))) return false;
+  sh.end=Date.now();
+  if(S.curShift===sh.id){ S.curShift=''; await saveCurShift(); }
+  await saveShifts();
+  closeSheet(); renderAll();
+  toast('اتقفلت وردية #'+sh.no);
+  return true;
+}
+function resumePrompt(){
+  const list=openShifts(); if(!list.length) return;
+  const sh=list[0]; const st=shiftStats(sh);
+  sheet(`<h2>تكمّل وردية ${fmtTime(sh.start)}؟</h2>
+    <p class="small mut" style="margin:-4px 0 12px">وردية #${sh.no} · ${fmtDate(sh.start)} · وضع ${shiftModeName(sh)}${sh.dev?' · '+esc(sh.dev):''} — لسه مفتوحة.</p>
+    <div class="kv"><span>الفواتير</span><b>${st.bills}</b></div>
+    <div class="kv"><span>الإجمالي</span><b>${money(st.rev)}</b></div>
+    <button class="btn-main" id="rsGo" style="margin-top:14px">كمّل الوردية</button>
+    <button class="btn-ghost" id="rsClose" style="margin-top:8px;width:100%">اقفلها</button>
+    <button class="btn-ghost" id="rsLater" style="margin-top:8px;width:100%">بعدين</button>`);
+  $('#rsGo').addEventListener('click',()=>resumeShift(sh.id));
+  $('#rsClose').addEventListener('click',()=>closeShiftById(sh.id));
+  $('#rsLater').addEventListener('click',closeSheet);
 }
 async function shiftOpenNow(){
   const sh=await ensureShift();
@@ -931,19 +980,14 @@ async function shiftOpenNow(){
 }
 async function shiftCloseNow(){
   const sh=openShift(); if(!sh) return;
-  const st=shiftStats(sh);
-  if(!confirm('تقفل وردية #'+sh.no+'؟\n\nفواتير: '+st.bills+'\nإيراد: '+money(st.rev)+'\nمصاريف: '+money(st.exp)+'\nالصافي: '+money(st.net))) return;
-  sh.end=Date.now();
-  await saveShifts();
-  renderShift(); renderReport();
-  toast('اتقفلت وردية #'+sh.no);
+  await closeShiftById(sh.id);
 }
 function shiftSheet(sh){
   const st=shiftStats(sh);
   const ss=shiftSales(sh).slice().sort((a,b)=>b.at-a.at);
   const ee=shiftExps(sh).slice().sort((a,b)=>b.at-a.at);
   sheet(`<h2>وردية #${sh.no}${sh.end?'':' · مفتوحة'}</h2>
-    <p class="small mut" style="margin:-4px 0 12px">من ${fmtTime(sh.start)}${sh.end?' لـ '+fmtTime(sh.end):' · لسه شغالة'} · ${fmtDate(sh.start)}</p>
+    <p class="small mut" style="margin:-4px 0 12px">من ${fmtTime(sh.start)}${sh.end?' لـ '+fmtTime(sh.end):' · لسه شغالة'} · ${fmtDate(sh.start)} · وضع ${shiftModeName(sh)}${sh.dev?' · '+esc(sh.dev):''}</p>
     <div class="kv"><span>عدد الفواتير</span><b>${st.bills}</b></div>
     <div class="kv"><span>القطع المباعة</span><b>${st.pieces}</b></div>
     <div class="kv"><span>الإيراد</span><b>${money(st.rev)}</b></div>
@@ -972,7 +1016,7 @@ function renderShift(){
   const now=openShift();
   if(now){
     const st=shiftStats(now);
-    box.innerHTML=`<div class="card">
+    box.innerHTML=openListHTML()+`<div class="card">
       <div class="sect" style="margin:0 0 6px"><h2>وردية مفتوحة · #${now.no}</h2><span class="chip">من ${fmtTime(now.start)}</span></div>
       <div class="kv"><span>الفواتير</span><b>${st.bills}</b></div>
       <div class="kv"><span>الإيراد</span><b>${money(st.rev)}</b></div>
@@ -984,7 +1028,7 @@ function renderShift(){
     $('#btnShiftClose').addEventListener('click',shiftCloseNow);
   }else{
     const last=(S.shifts||[])[0];
-    box.innerHTML=`<div class="card">
+    box.innerHTML=openListHTML()+`<div class="card">
       <div class="sect" style="margin:0 0 6px"><h2>مفيش وردية مفتوحة</h2></div>
       <p class="small mut" style="margin:0 0 12px">أول ما تبيع أو تسجّل مصروف، الوردية بتفتح لوحدها. أو افتحها دلوقتي.</p>
       <button class="btn-main" id="btnShiftOpen">افتح وردية</button>
@@ -992,6 +1036,7 @@ function renderShift(){
     </div>`;
     $('#btnShiftOpen').addEventListener('click',shiftOpenNow);
   }
+  $$('#shiftNow [data-res]').forEach(b=>b.addEventListener('click',()=>resumeShift(b.dataset.res)));
   const ex=now?shiftExps(now).slice().sort((a,b)=>b.at-a.at):[];
   $('#shiftExpList').innerHTML=ex.length?ex.map(e=>`<li class="item" data-id="${e.id}">
       <div class="ithumb" style="font-size:12px">-</div>
