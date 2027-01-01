@@ -751,10 +751,11 @@ $('#dCsvStock').addEventListener('click',()=>{
 /* ---------- المشتريات: فواتير التجار وكشف الحساب ---------- */
 S.sup=[]; S.pur=[]; S.ppay=[];
 const PUR={err:''};
+const purHdr=()=>({'apikey':SYNC.key,'Authorization':'Bearer '+SYNC.key,'Content-Type':'application/json','x-shop':SYNC.shop});
 const purRec=(id,kind,data,del)=>[{id:id,kind:kind,shop:SYNC.shop,upd:Date.now(),del:!!del,data:del?{}:data}];
 async function purPush(rows){
   if(!navigator.onLine) throw new Error('محتاج نت عشان تحفظ');
-  const r=await fetch(SYNC.url+'/rpc/put_records',{method:'POST',headers:syncHdr(),body:JSON.stringify({rows:rows})});
+  const r=await fetch(SYNC.url+'/rpc/put_records',{method:'POST',headers:purHdr(),body:JSON.stringify({rows:rows})});
   if(!r.ok){ let t=''; try{ t=await r.text(); }catch(e){} throw new Error('مش قادر يحفظ ('+r.status+') '+String(t).slice(0,80)); }
 }
 async function purLoad(){
