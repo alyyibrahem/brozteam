@@ -699,6 +699,15 @@ async function loadData(){
     S.shifts=(shf&&Array.isArray(shf.v))?shf.v:[];
   }catch(e){ console.error(e); }
 }
+/* keep the installed app on the latest version */
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('/sw.js').then(reg=>{
+    const check=()=>{ try{ reg.update(); }catch(e){} };
+    check();
+    document.addEventListener('visibilitychange',()=>{ if(!document.hidden) check(); });
+  }).catch(()=>{});
+}
+
 async function boot(){
   let opened=false;
   try{ opened=sessionStorage.getItem('kzd_unlocked')==='1'; }catch(e){}
