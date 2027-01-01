@@ -424,7 +424,7 @@ function shiftAgg(x){
   const ee=(S.expenses||[]).filter(e=>e.shift===x.id);
   const rev=ss.reduce((a,s)=>a+num(s.total),0);
   const exp=ee.reduce((a,e)=>a+num(e.amount),0);
-  return {no:x.no,start:x.start,end:x.end,rev,exp,net:rev-exp,bills:ss.length};
+  return {no:x.no,start:x.start,end:x.end,by:x.by,rev,exp,net:rev-exp,bills:ss.length};
 }
 function monthStats(k){
   const ms=S.sales.filter(s=>monthKeyOf(s.at)===k);
@@ -616,7 +616,7 @@ function monthSheet(k){
     <div class="kv"><span>عدد الورديات</span><b>${sh.shiftCount||0}</b></div>
     <div class="kv"><span>مصاريف الورديات</span><b>${money(sh.shExp||0)}</b></div>
     ${(sh.shifts&&sh.shifts.length)?`<div class="sect" style="margin:14px 0 6px"><h2>الورديات</h2><span class="tiny mut">${sh.shifts.length}</span></div>
-      ${sh.shifts.map(x=>`<div class="kv"><span>وردية #${x.no} · ${fmtTime(x.start)}${x.end?' → '+fmtTime(x.end):' · مفتوحة'}</span><b>${money(x.net)}</b></div>`).join('')}`:''}
+      ${sh.shifts.map(x=>`<div class="kv"><span>وردية #${x.no}${x.by?' · '+esc(x.by):''} · ${fmtTime(x.start)}${x.end?' → '+fmtTime(x.end):' · مفتوحة'}</span><b>${money(x.net)}</b></div>`).join('')}`:''}
     <div class="sect" style="margin:14px 0 6px"><h2>نصيب الشركاء</h2></div>
     ${p.map((x,i)=>`<div class="kv"><span>${esc(x.name||('شريك '+(i+1)))} · ${Math.round(pct[i]*1000)/10}%${num(x.salary)?' · راتب '+money(x.salary):''}</span><b>${money(sh.profit*pct[i])}</b></div>`).join('')}
     ${(sh.sal||0)>0?`<p class="tiny mut" style="margin:4px 0 0">الرواتب اتخصمت من الربح قبل التقسيم${st.closed?' (أرقام الشهر المقفول زي ما اتقفلت)':''}.</p>`:''}
