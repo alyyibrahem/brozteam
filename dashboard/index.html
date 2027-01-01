@@ -281,12 +281,6 @@ body{background:linear-gradient(180deg,#FAF8F4 0,#F5F3EE 260px) fixed}
       <div class="stat gold"><span>ربح الشهر</span><b id="dProfMonth">0</b><small>بعد التكلفة والمصاريف</small></div>
     </div>
 
-    <div class="card hidden" id="dReviewCard" style="margin-top:10px;border-color:#F3C3C3">
-      <div class="sect" style="margin:0 0 8px"><h2>مبيعات محتاجة مراجعة</h2><span class="small mut" id="dReviewCount"></span></div>
-      <p class="tiny mut" style="margin:0 0 8px">فواتير اتسجلت على جهاز أونلاين والكمية كانت مش متاحة على السيرفر وقت البيع. مش محسوبة في الإيراد لحد ما تراجعها.</p>
-      <div id="dReviewList"></div>
-    </div>
-
     <div class="card" style="margin-top:10px">
       <div class="sect" style="margin:0 0 2px"><h2>آخر ٣٠ يوم</h2><span class="small mut" id="dChartSum"></span></div>
       <div class="dchart" id="dChart"></div>
@@ -370,7 +364,7 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const num=n=>Math.round((Number(n)||0)*100)/100;
 const uid=()=>(crypto.randomUUID?crypto.randomUUID():'id'+Date.now()+Math.random().toString(16).slice(2));
 const DEF={shop:'BROZ TEAM',cur:'ج.م',low:3,nextNo:1001};
-const S={items:[],sales:[],settings:Object.assign({},DEF),expenses:[],closes:{},shifts:[],advances:[],reviews:[]};
+const S={items:[],sales:[],settings:Object.assign({},DEF),expenses:[],closes:{},shifts:[],advances:[]};
 const money=n=>num(n).toLocaleString('en-US',{maximumFractionDigits:2})+' '+(S.settings.cur||'ج.م');
 const dayKey=ts=>{const d=new Date(ts);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
 const fmtDate=ts=>{const d=new Date(ts);return String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear();};
@@ -529,7 +523,7 @@ function renderAll(){
   $('#dLowCount').textContent=low.length?low.length+' قطعة':'';
   $('#dLow').innerHTML=low.length?low.slice(0,6).map(i=>`<li><span class="n">!</span><div class="nm"><span>${esc(i.name)}</span></div><span class="v" style="color:${num(i.qty)<=0?'var(--bad)':'var(--warn)'}">${num(i.qty)<=0?'خلص':'باقي '+num(i.qty)}</span></li>`).join(''):'<li class="mut small">المخزون تمام</li>';
 
-  renderPartners(); renderMonths(); renderExpenses(); renderSetup(); renderReviews();
+  renderPartners(); renderMonths(); renderExpenses(); renderSetup();
 }
 function renderPartners(){
   const p=partners(), pct=sharePct();
@@ -550,15 +544,6 @@ function renderMonths(){
       <span class="v" style="color:${sh.profit>=0?'var(--brand2)':'var(--bad)'}">${money(sh.profit)}</span></li>`;
   }).join('');
   $$('#dMonths .mrow').forEach(el=>el.addEventListener('click',()=>monthSheet(el.dataset.m)));
-}
-function renderReviews(){
-  const card=document.getElementById('dReviewCard'); if(!card) return;
-  const l=(S.reviews||[]).slice().sort((a,b)=>b.at-a.at);
-  card.classList.toggle('hidden',!l.length);
-  document.getElementById('dReviewCount').textContent=l.length?l.length+' فاتورة':'';
-  document.getElementById('dReviewList').innerHTML=l.map(x=>
-    `<div class="kv"><span>فاتورة #${esc(x.no)} · ${fmtDate(x.at)} ${fmtTime(x.at)}${x.ch?' · '+(x.ch==='online'?'أونلاين':'محل'):''}</span><b>${money(x.total)}</b></div>`
-  ).join('');
 }
 function setupList(){ return Array.isArray(S.settings.setup)?S.settings.setup:[]; }
 function renderSetup(){
@@ -813,12 +798,6 @@ function applyPulled(row){
     if(i<0){ arr.push(d); return true; }
     if(((arr[i].end||arr[i].start||arr[i].at)||0)<row.upd){ arr[i]=d; return true; }
     return false;
-  }
-  if(row.kind==='review'){
-    const i=(S.reviews||[]).findIndex(x=>x.id===row.id);
-    if(row.del){ if(i>=0){ S.reviews.splice(i,1); return true; } return false; }
-    if(i<0){ S.reviews.push(d); return true; }
-    S.reviews[i]=d; return true;
   }
   if(row.kind==='setting'){
     if((S.settings.upd||0)<row.upd){ S.settings=Object.assign({},DEF,d); return true; }
