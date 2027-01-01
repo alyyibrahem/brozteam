@@ -1288,6 +1288,16 @@ $('#keypad').addEventListener('click',async e=>{
   LK.buf+=k; renderDots();
   if(LK.buf.length===LK.len) await tryUnlock();
 });
+/* auto-lock: any time the app goes out of view (other app, other tab, screen off) it locks again */
+function lockNow(){
+  LK.buf=''; renderDots();
+  const m=$('#lockMsg'); if(m) m.textContent='ادخل كود الدخول';
+  try{ localStorage.removeItem('kz_unlocked'); }catch(e){}
+  document.documentElement.classList.remove('unlocked');
+}
+document.addEventListener('visibilitychange',()=>{ if(document.hidden) lockNow(); });
+window.addEventListener('pagehide',()=>{ lockNow(); });
+
 $('#forgot').addEventListener('click',()=>{
   const box=$('#forgotBox');
   if(!box.classList.contains('hidden')){ box.classList.add('hidden'); box.innerHTML=''; return; }
