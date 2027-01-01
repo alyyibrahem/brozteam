@@ -356,7 +356,7 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const num=n=>Math.round((Number(n)||0)*100)/100;
 const uid=()=>(crypto.randomUUID?crypto.randomUUID():'id'+Date.now()+Math.random().toString(16).slice(2));
 const DEF={shop:'BROZ TEAM',cur:'ج.م',low:3,nextNo:1001};
-const S={items:[],sales:[],settings:Object.assign({},DEF),expenses:[],closes:{},shifts:[]};
+const S={items:[],sales:[],settings:Object.assign({},DEF),expenses:[],closes:{},shifts:[],advances:[]};
 const money=n=>num(n).toLocaleString('en-US',{maximumFractionDigits:2})+' '+(S.settings.cur||'ج.م');
 const dayKey=ts=>{const d=new Date(ts);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
 const fmtDate=ts=>{const d=new Date(ts);return String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear();};
@@ -426,7 +426,9 @@ function monthStats(k){
   const shs=(S.shifts||[]).filter(x=>monthKeyOf(x.start)===k).map(shiftAgg).sort((a,b)=>a.start-b.start);
   const shExp=shs.reduce((a,x)=>a+x.exp,0);
   const sal=partners().reduce((a,x)=>a+num(x.salary),0);
-  return {k,rev,cost,exp,sal,profit:rev-cost-exp-sal,bills:ms.length,
+  const advs=(S.advances||[]).filter(a=>monthKeyOf(a.at)===k);
+  const adv=advs.reduce((a,x)=>a+num(x.amount),0);
+  return {k,rev,cost,exp,sal,adv,advCount:advs.length,profit:rev-cost-exp-sal-adv,bills:ms.length,
     pieces:ms.reduce((a,s)=>a+s.lines.reduce((b,l)=>b+num(l.qty),0),0),
     shifts:shs,shiftCount:shs.length,shExp,
     closed:(S.closes||{})[k]||null};
@@ -548,6 +550,7 @@ function monthSheet(k){
     <div class="kv"><span>تكلفة البضاعة المباعة</span><b>${money(sh.cost)}</b></div>
     <div class="kv"><span>المصاريف</span><b>${money(sh.exp)}</b></div>
     <div class="kv"><span>رواتب الشركاء</span><b>${money(sh.sal||0)}</b></div>
+    <div class="kv"><span>السلف</span><b>${money(sh.adv||0)}${sh.advCount?' <span class="tiny mut">('+sh.advCount+')</span>':''}</b></div>
     <div class="kv"><span>صافي الربح</span><b style="color:${sh.profit>=0?'var(--brand2)':'var(--bad)'}">${money(sh.profit)}</b></div>
     <div class="kv"><span>عدد الفواتير</span><b>${sh.bills}</b></div>
     <div class="kv"><span>عدد الورديات</span><b>${sh.shiftCount||0}</b></div>
@@ -571,7 +574,7 @@ async function closeMonth(k){
   if(!confirm('تقفل '+monthLabel(k)+'؟ الأرقام هتتجمّد ومش هتتغير بعد كده.')) return;
   const pct=sharePct();
   S.closes=S.closes||{};
-  S.closes[k]={at:Date.now(),rev:st.rev,cost:st.cost,exp:st.exp,sal:st.sal,profit:st.profit,bills:st.bills,pieces:st.pieces,
+  S.closes[k]={at:Date.now(),rev:st.rev,cost:st.cost,exp:st.exp,sal:st.sal,adv:st.adv,advCount:st.advCount,profit:st.profit,bills:st.bills,pieces:st.pieces,
     shiftCount:st.shiftCount,shExp:st.shExp,shifts:st.shifts,
     partners:partners().map((x,i)=>({name:x.name,pct:Math.round(pct[i]*1000)/10,salary:num(x.salary),amount:Math.round(st.profit*pct[i]*100)/100}))};
   await dbPut('meta',{k:'closes',v:S.closes});
@@ -691,12 +694,13 @@ document.getElementById('dkeypad').addEventListener('click',async e=>{
 
 async function loadData(){
   try{
-    const [items,sales,set,ex,cl,shf]=await Promise.all([dbAll('items'),dbAll('sales'),dbGet('meta','settings'),dbGet('meta','expenses'),dbGet('meta','closes'),dbGet('meta','shifts')]);
+    const [items,sales,set,ex,cl,shf,adf]=await Promise.all([dbAll('items'),dbAll('sales'),dbGet('meta','settings'),dbGet('meta','expenses'),dbGet('meta','closes'),dbGet('meta','shifts'),dbGet('meta','advances')]);
     S.items=items||[]; S.sales=(sales||[]).sort((a,b)=>b.at-a.at);
     if(set&&set.v) S.settings=Object.assign({},DEF,set.v);
     S.expenses=(ex&&Array.isArray(ex.v))?ex.v:[];
     S.closes=(cl&&cl.v)?cl.v:{};
     S.shifts=(shf&&Array.isArray(shf.v))?shf.v:[];
+    S.advances=(adf&&Array.isArray(adf.v))?adf.v:[];
   }catch(e){ console.error(e); }
 }
 /* keep the installed app on the latest version */
