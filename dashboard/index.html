@@ -300,6 +300,14 @@ body{background:linear-gradient(180deg,#FAF8F4 0,#F5F3EE 260px) fixed}
     </div>
 
     <div class="card">
+      <div class="sect" style="margin:0 0 8px"><h2>مصروفات التأسيس</h2><button class="linkbtn" id="dAddSetup">+ مصروف تأسيس</button></div>
+      <p class="tiny mut" style="margin:0 0 10px">بتتسجل مرة واحدة، وجزء من رأس المال اللي اتدفع. مش بتتحسب في مصاريف الشهر ولا بتنقص من ربح الشهر.</p>
+      <div class="kv"><span>إجمالي مصروفات التأسيس</span><b id="dSetupTotal">0</b></div>
+      <div class="kv"><span>المتبقي من رأس المال</span><b id="dSetupLeft">0</b></div>
+      <div id="dSetupList" style="margin-top:8px"></div>
+    </div>
+
+    <div class="card">
       <div class="sect" style="margin:0 0 8px"><h2>أرباح الشهور</h2><span class="small mut">اضغط شهر للتفاصيل</span></div>
       <ul class="rank" id="dMonths"></ul>
     </div>
@@ -515,7 +523,7 @@ function renderAll(){
   $('#dLowCount').textContent=low.length?low.length+' قطعة':'';
   $('#dLow').innerHTML=low.length?low.slice(0,6).map(i=>`<li><span class="n">!</span><div class="nm"><span>${esc(i.name)}</span></div><span class="v" style="color:${num(i.qty)<=0?'var(--bad)':'var(--warn)'}">${num(i.qty)<=0?'خلص':'باقي '+num(i.qty)}</span></li>`).join(''):'<li class="mut small">المخزون تمام</li>';
 
-  renderPartners(); renderMonths(); renderExpenses();
+  renderPartners(); renderMonths(); renderExpenses(); renderSetup();
 }
 function renderPartners(){
   const p=partners(), pct=sharePct();
@@ -536,6 +544,52 @@ function renderMonths(){
       <span class="v" style="color:${sh.profit>=0?'var(--brand2)':'var(--bad)'}">${money(sh.profit)}</span></li>`;
   }).join('');
   $$('#dMonths .mrow').forEach(el=>el.addEventListener('click',()=>monthSheet(el.dataset.m)));
+}
+function setupList(){ return Array.isArray(S.settings.setup)?S.settings.setup:[]; }
+function renderSetup(){
+  const l=setupList();
+  const tot=l.reduce((a,x)=>a+num(x.amount),0);
+  const cap=partners().reduce((a,x)=>a+num(x.capital),0);
+  const el=document.getElementById('dSetupTotal'); if(!el) return;
+  el.textContent=money(tot);
+  document.getElementById('dSetupLeft').textContent=money(cap-tot);
+  document.getElementById('dSetupList').innerHTML=l.length? l.map((x,i)=>
+    `<div class="kv" data-si="${i}" style="cursor:pointer"><span>${esc(x.note||'مصروف تأسيس')}${x.kind?' · '+esc(x.kind):''}<div class="tiny mut">${fmtDate(x.at)}</div></span><b>${money(x.amount)}</b></div>`
+  ).join('') : '<p class="tiny mut" style="margin:0">مفيش مصروفات تأسيس مسجلة لسه.</p>';
+  document.querySelectorAll('#dSetupList [data-si]').forEach(row=>row.addEventListener('click',()=>setupSheet(+row.dataset.si)));
+}
+function setupSheet(idx){
+  const l=setupList();
+  if(idx!=null&&l[idx]){
+    const x=l[idx];
+    sheet(`<h2>${esc(x.note||'مصروف تأسيس')}</h2>
+      <div class="kv"><span>المبلغ</span><b>${money(x.amount)}</b></div>
+      <div class="kv"><span>النوع</span><b>${esc(x.kind||'—')}</b></div>
+      <div class="kv"><span>التاريخ</span><b>${fmtDate(x.at)}</b></div>
+      <button class="btn-main" id="suDel" style="margin-top:14px;background:var(--bad)">امسح المصروف</button>
+      <button class="btn-ghost" id="suCancel" style="margin-top:8px;width:100%">إغلاق</button>`);
+    $('#suCancel').addEventListener('click',closeSheet);
+    $('#suDel').addEventListener('click',async()=>{
+      if(!confirm('تمسح المصروف ده من مصروفات التأسيس؟')) return;
+      const arr=setupList().slice(); arr.splice(idx,1);
+      S.settings.setup=arr; await saveSettings(); closeSheet(); renderSetup(); renderAll(); toast('اتمسح');
+    });
+    return;
+  }
+  sheet(`<h2>مصروف تأسيس جديد</h2>
+    <p class="small mut" style="margin:-4px 0 12px">بيتسجل مرة واحدة، وبيتحسب من رأس المال. مش بيأثر على مصاريف الشهر ولا على الربح.</p>
+    <div class="field"><label>المبلغ</label><input id="suAmt" type="number" inputmode="decimal" placeholder="0"></div>
+    <div class="field"><label>النوع</label><input id="suKind" placeholder="إيجار / تشطيب / معدات"></div>
+    <div class="field"><label>البيان (اختياري)</label><input id="suNote" placeholder="مثال: إيجار سنة أولى"></div>
+    <div class="row2"><button class="btn-ghost" id="suCancel">إلغاء</button><button class="btn-main" id="suSave">حفظ</button></div>`);
+  $('#suCancel').addEventListener('click',closeSheet);
+  $('#suSave').addEventListener('click',async()=>{
+    const amt=num($('#suAmt').value); if(!amt) return toast('اكتب المبلغ');
+    const arr=setupList().slice();
+    arr.push({id:(crypto.randomUUID?crypto.randomUUID():'su'+Date.now()),at:Date.now(),amount:amt,kind:($('#suKind').value||'').trim(),note:($('#suNote').value||'').trim()});
+    S.settings.setup=arr;
+    await saveSettings(); closeSheet(); renderSetup(); renderAll(); toast('اتسجل');
+  });
 }
 function renderExpenses(){
   const k=monthKeyOf(Date.now());
@@ -685,6 +739,7 @@ async function dTry(){
   document.getElementById('dlockMsg').textContent='الكود غلط، جرب تاني';
   LKD.buf=''; dRenderDots();
 }
+document.getElementById('dAddSetup').addEventListener('click',()=>setupSheet(null));
 document.getElementById('dkeypad').addEventListener('click',async e=>{
   const b=e.target.closest('button'); if(!b) return;
   const k=b.dataset.k;
