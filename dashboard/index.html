@@ -645,6 +645,16 @@ async function dOpen(){
   await loadData();
   renderAll();
 }
+/* auto-lock: any time the dashboard goes out of view it locks again */
+function dLockNow(){
+  LKD.buf=''; dRenderDots();
+  try{ sessionStorage.removeItem('kzd_unlocked'); }catch(e){}
+  const dl=document.getElementById('dlock'); if(dl) dl.classList.remove('hide');
+  const db=document.getElementById('dashBody'); if(db) db.classList.add('hidden');
+}
+document.addEventListener('visibilitychange',()=>{ if(document.hidden) dLockNow(); });
+window.addEventListener('pagehide',()=>{ dLockNow(); });
+
 async function dEnsure(){
   try{
     if(!dCodeHash()){
