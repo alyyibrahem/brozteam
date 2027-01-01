@@ -398,7 +398,7 @@ function closeSheet(){ $('#sheetWrap').classList.add('hidden'); $('#sheet').inne
 $('#sheetWrap').addEventListener('click',e=>{ if(e.target.id==='sheetWrap') closeSheet(); });
 
 /* partners / months */
-const P_DEF=[{name:'الشريك الأول',share:1,capital:0},{name:'الشريك الثاني',share:1,capital:0},{name:'الشريك الثالث',share:1,capital:0}];
+const P_DEF=[{name:'الشريك الأول',share:1,capital:0,salary:0},{name:'الشريك الثاني',share:1,capital:0,salary:0},{name:'الشريك الثالث',share:1,capital:0,salary:0}];
 function partners(){
   if(!Array.isArray(S.settings.partners)||S.settings.partners.length!==3) S.settings.partners=JSON.parse(JSON.stringify(P_DEF));
   return S.settings.partners;
@@ -425,7 +425,8 @@ function monthStats(k){
   const exp=(S.expenses||[]).filter(e=>monthKeyOf(e.at)===k).reduce((a,e)=>a+num(e.amount),0);
   const shs=(S.shifts||[]).filter(x=>monthKeyOf(x.start)===k).map(shiftAgg).sort((a,b)=>a.start-b.start);
   const shExp=shs.reduce((a,x)=>a+x.exp,0);
-  return {k,rev,cost,exp,profit:rev-cost-exp,bills:ms.length,
+  const sal=partners().reduce((a,x)=>a+num(x.salary),0);
+  return {k,rev,cost,exp,sal,profit:rev-cost-exp-sal,bills:ms.length,
     pieces:ms.reduce((a,s)=>a+s.lines.reduce((b,l)=>b+num(l.qty),0),0),
     shifts:shs,shiftCount:shs.length,shExp,
     closed:(S.closes||{})[k]||null};
@@ -518,7 +519,7 @@ function renderPartners(){
   const st=monthStats(monthKeyOf(Date.now())); const shown=st.closed||st;
   $('#dPartners').innerHTML=p.map((x,i)=>`<li><span class="n">${i+1}</span>
     <div class="nm"><span>${esc(x.name||('شريك '+(i+1)))}</span>
-      <div class="tiny mut">${Math.round(pct[i]*1000)/10}% من الأرباح · رأس مال ${money(num(x.capital))}</div></div>
+      <div class="tiny mut">${Math.round(pct[i]*1000)/10}% من الأرباح · رأس مال ${money(num(x.capital))}${num(x.salary)?' · راتب '+money(num(x.salary)):''}</div></div>
     <span class="v">${money(shown.profit*pct[i])}</span></li>`).join('');
 }
 function renderMonths(){
@@ -546,6 +547,7 @@ function monthSheet(k){
     <div class="kv"><span>الإيراد</span><b>${money(sh.rev)}</b></div>
     <div class="kv"><span>تكلفة البضاعة المباعة</span><b>${money(sh.cost)}</b></div>
     <div class="kv"><span>المصاريف</span><b>${money(sh.exp)}</b></div>
+    <div class="kv"><span>رواتب الشركاء</span><b>${money(sh.sal||0)}</b></div>
     <div class="kv"><span>صافي الربح</span><b style="color:${sh.profit>=0?'var(--brand2)':'var(--bad)'}">${money(sh.profit)}</b></div>
     <div class="kv"><span>عدد الفواتير</span><b>${sh.bills}</b></div>
     <div class="kv"><span>عدد الورديات</span><b>${sh.shiftCount||0}</b></div>
@@ -553,7 +555,8 @@ function monthSheet(k){
     ${(sh.shifts&&sh.shifts.length)?`<div class="sect" style="margin:14px 0 6px"><h2>الورديات</h2><span class="tiny mut">${sh.shifts.length}</span></div>
       ${sh.shifts.map(x=>`<div class="kv"><span>وردية #${x.no} · ${fmtTime(x.start)}${x.end?' → '+fmtTime(x.end):' · مفتوحة'}</span><b>${money(x.net)}</b></div>`).join('')}`:''}
     <div class="sect" style="margin:14px 0 6px"><h2>نصيب الشركاء</h2></div>
-    ${p.map((x,i)=>`<div class="kv"><span>${esc(x.name||('شريك '+(i+1)))} · ${Math.round(pct[i]*1000)/10}%</span><b>${money(sh.profit*pct[i])}</b></div>`).join('')}
+    ${p.map((x,i)=>`<div class="kv"><span>${esc(x.name||('شريك '+(i+1)))} · ${Math.round(pct[i]*1000)/10}%${num(x.salary)?' · راتب '+money(x.salary):''}</span><b>${money(sh.profit*pct[i])}</b></div>`).join('')}
+    ${(sh.sal||0)>0?`<p class="tiny mut" style="margin:4px 0 0">الرواتب اتخصمت من الربح قبل التقسيم${st.closed?' (أرقام الشهر المقفول زي ما اتقفلت)':''}.</p>`:''}
     ${st.closed?`<p class="tiny mut" style="margin-top:12px">اتقفل في ${fmtDate(st.closed.at)} — الأرقام متجمّدة.</p>`:
       `<button class="btn-main" id="mClose" style="margin-top:14px">اقفل الشهر ده</button>
        <p class="tiny mut" style="margin-top:8px">بعد القفل الأرقام بتتجمّد ومش هتتغير لو دخلت مصاريف أو مبيعات بعدها.</p>`}
@@ -568,27 +571,28 @@ async function closeMonth(k){
   if(!confirm('تقفل '+monthLabel(k)+'؟ الأرقام هتتجمّد ومش هتتغير بعد كده.')) return;
   const pct=sharePct();
   S.closes=S.closes||{};
-  S.closes[k]={at:Date.now(),rev:st.rev,cost:st.cost,exp:st.exp,profit:st.profit,bills:st.bills,pieces:st.pieces,
+  S.closes[k]={at:Date.now(),rev:st.rev,cost:st.cost,exp:st.exp,sal:st.sal,profit:st.profit,bills:st.bills,pieces:st.pieces,
     shiftCount:st.shiftCount,shExp:st.shExp,shifts:st.shifts,
-    partners:partners().map((x,i)=>({name:x.name,pct:Math.round(pct[i]*1000)/10,amount:Math.round(st.profit*pct[i]*100)/100}))};
+    partners:partners().map((x,i)=>({name:x.name,pct:Math.round(pct[i]*1000)/10,salary:num(x.salary),amount:Math.round(st.profit*pct[i]*100)/100}))};
   await dbPut('meta',{k:'closes',v:S.closes});
   closeSheet(); renderAll(); toast('اتقفل شهر '+monthLabel(k));
 }
 function partnersSheet(){
   const p=partners(), pct=sharePct();
   sheet(`<h2>الشركاء ورأس المال</h2>
-    <p class="small mut" style="margin:-4px 0 12px">النسب بتتحسب من وزن كل شريك.</p>
+    <p class="small mut" style="margin:-4px 0 12px">النسب بتتحسب من وزن كل شريك. الراتب بيتخصم من ربح الشهر قبل التقسيم — سيبه فاضي لو مش بياخد راتب.</p>
     ${p.map((x,i)=>`<div class="card" style="margin-bottom:10px">
       <div class="field"><label>اسم الشريك ${i+1}</label><input id="pn${i}" value="${esc(x.name||'')}" placeholder="اسم الشريك"></div>
       <div class="row2">
         <div class="field"><label>وزن الأرباح</label><input id="ps${i}" type="number" inputmode="decimal" value="${num(x.share)||1}"></div>
         <div class="field"><label>رأس المال</label><input id="pc${i}" type="number" inputmode="decimal" value="${num(x.capital)}"></div>
       </div>
+      <div class="field"><label>راتب شهري (لو بياخد راتب)</label><input id="pw${i}" type="number" inputmode="decimal" value="${num(x.salary)||''}" placeholder="0"></div>
       <div class="tiny mut">النسبة الحالية: ${Math.round(pct[i]*1000)/10}%</div></div>`).join('')}
     <div class="row2"><button class="btn-ghost" id="pCancel">إلغاء</button><button class="btn-main" id="pSave">حفظ</button></div>`);
   $('#pCancel').addEventListener('click',closeSheet);
   $('#pSave').addEventListener('click',async()=>{
-    S.settings.partners=partners().map((x,i)=>({name:($('#pn'+i).value||'').trim()||('شريك '+(i+1)),share:num($('#ps'+i).value)||0,capital:num($('#pc'+i).value)}));
+    S.settings.partners=partners().map((x,i)=>({name:($('#pn'+i).value||'').trim()||('شريك '+(i+1)),share:num($('#ps'+i).value)||0,capital:num($('#pc'+i).value),salary:num($('#pw'+i).value)||0}));
     await saveSettings(); closeSheet(); renderAll(); toast('اتحفظ');
   });
 }
