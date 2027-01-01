@@ -302,6 +302,13 @@ body{background:linear-gradient(180deg,#FAF8F4 0,#F5F3EE 260px) fixed}
     <div id="shiftNow"></div>
     <div class="sect"><h2>مصروفات الوردية</h2><button class="btn-soft small" id="btnShiftExp" style="padding:7px 12px">+ مصروف</button></div>
     <ul class="list" id="shiftExpList"></ul>
+    <div class="sect"><h2>السلف</h2>
+      <span>
+        <button class="btn-soft small" id="btnPeople" style="padding:7px 12px">الأسماء</button>
+        <button class="btn-soft small" id="btnShiftAdv" style="padding:7px 12px">+ سلفة</button>
+      </span>
+    </div>
+    <ul class="list" id="shiftAdvList"></ul>
     <div class="sect"><h2>ورديات الشهر</h2><span class="small mut" id="shiftMonthSum"></span></div>
     <ul class="list" id="shiftList"></ul>
     <div style="height:24px"></div>
@@ -463,7 +470,7 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const num=n=>Math.round((Number(n)||0)*100)/100;
 const money=n=>num(n).toLocaleString('en-US',{maximumFractionDigits:2})+' '+(S.settings.cur||'ج.م');
 const DEF={shop:'BROZ TEAM',cur:'ج.م',low:3,nextNo:1001};
-const S={items:[],sales:[],settings:Object.assign({},DEF),cart:[],pay:'cash',tab:'sell',q:'',installEvt:null,lastExport:0,expenses:[],closes:{},shifts:[]};
+const S={items:[],sales:[],settings:Object.assign({},DEF),cart:[],pay:'cash',tab:'sell',q:'',installEvt:null,lastExport:0,expenses:[],closes:{},shifts:[],advances:[],people:[]};
 
 const dayKey=ts=>{const d=new Date(ts);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
 const fmtTime=ts=>{const d=new Date(ts);let h=d.getHours();const ap=h>=12?'م':'ص';h=h%12||12;return h+':'+String(d.getMinutes()).padStart(2,'0')+' '+ap;};
@@ -536,10 +543,12 @@ async function boot(){
     if(cart&&cart.v) S.cart=cart.v;
     const le=await dbGet('meta','lastExport');
     S.lastExport=(le&&le.v)||0;
-    const [ex0,cl0,sh0]=await Promise.all([dbGet('meta','expenses'),dbGet('meta','closes'),dbGet('meta','shifts')]);
+    const [ex0,cl0,sh0,ad0,pp0]=await Promise.all([dbGet('meta','expenses'),dbGet('meta','closes'),dbGet('meta','shifts'),dbGet('meta','advances'),dbGet('meta','people')]);
     S.expenses=(ex0&&Array.isArray(ex0.v))?ex0.v:[];
     S.closes=(cl0&&cl0.v)?cl0.v:{};
     S.shifts=(sh0&&Array.isArray(sh0.v))?sh0.v:[];
+    S.advances=(ad0&&Array.isArray(ad0.v))?ad0.v:[];
+    S.people=(pp0&&Array.isArray(pp0.v))?pp0.v:[];
     askPersist();
   }catch(e){ console.error(e); toast('مشكلة في فتح البيانات'); }
   renderAll();
@@ -725,11 +734,13 @@ const monthKeyOf=ts=>{const d=new Date(ts);return d.getFullYear()+'-'+String(d.g
 const openShift=()=>(S.shifts||[]).find(x=>!x.end)||null;
 const shiftSales=sh=>S.sales.filter(s=>s.shift===sh.id);
 const shiftExps=sh=>(S.expenses||[]).filter(e=>e.shift===sh.id);
+const shiftAdvs=sh=>(S.advances||[]).filter(a=>a.shift===sh.id);
 function shiftStats(sh){
-  const ss=shiftSales(sh), ee=shiftExps(sh);
+  const ss=shiftSales(sh), ee=shiftExps(sh), aa=shiftAdvs(sh);
   const rev=ss.reduce((a,s)=>a+num(s.total),0);
   const exp=ee.reduce((a,e)=>a+num(e.amount),0);
-  return {rev,exp,net:rev-exp,bills:ss.length,pieces:ss.reduce((a,s)=>a+s.lines.reduce((b,l)=>b+num(l.qty),0),0)};
+  const adv=aa.reduce((a,e)=>a+num(e.amount),0);
+  return {rev,exp,adv,net:rev-exp-adv,bills:ss.length,pieces:ss.reduce((a,s)=>a+s.lines.reduce((b,l)=>b+num(l.qty),0),0)};
 }
 const saveShifts=()=>dbPut('meta',{k:'shifts',v:S.shifts});
 function nextShiftNo(){ return (S.shifts||[]).reduce((a,x)=>Math.max(a,Number(x.no)||0),0)+1; }
@@ -766,6 +777,11 @@ function shiftSheet(sh){
     <div class="kv"><span>الإيراد</span><b>${money(st.rev)}</b></div>
     <div class="kv"><span>المصاريف</span><b style="color:var(--bad)">${st.exp?'-'+money(st.exp):money(0)}</b></div>
     <div class="kv"><span>الصافي</span><b style="color:${st.net>=0?'var(--brand2)':'var(--bad)'}">${money(st.net)}</b></div>
+    <div class="kv"><span>السلف</span><b style="color:var(--bad)">${st.adv?'-'+money(st.adv):money(0)}</b></div>
+    <div class="sect" style="margin:14px 0 4px"><h2>السلف</h2><span class="small mut">${shiftAdvs(sh).length}</span></div>
+    <ul class="list">${shiftAdvs(sh).length?shiftAdvs(sh).slice().sort((a,b)=>b.at-a.at).map(a=>`<li class="item"><div class="ithumb" style="font-size:12px">${esc((a.name||'?').slice(0,1))}</div>
+      <div class="imain"><div class="iname">${esc(a.name||'')}</div><div class="imeta"><span class="chip">${fmtTime(a.at)}</span></div></div>
+      <span class="chip out">${money(a.amount)}</span></li>`).join(''):'<li class="empty"><b>مفيش سلف</b>الوردية دي ملهاش سلف</li>'}</ul>
     <div class="sect" style="margin:14px 0 4px"><h2>المصاريف</h2><span class="small mut">${ee.length}</span></div>
     <ul class="list">${ee.length?ee.map(e=>`<li class="item"><div class="ithumb" style="font-size:12px">-</div>
       <div class="imain"><div class="iname">${esc(e.note||'مصروف')}</div><div class="imeta"><span class="chip">${fmtTime(e.at)}</span></div></div>
@@ -789,6 +805,7 @@ function renderShift(){
       <div class="kv"><span>الفواتير</span><b>${st.bills}</b></div>
       <div class="kv"><span>الإيراد</span><b>${money(st.rev)}</b></div>
       <div class="kv"><span>المصاريف</span><b style="color:var(--bad)">${st.exp?'-'+money(st.exp):money(0)}</b></div>
+      <div class="kv"><span>السلف</span><b style="color:var(--bad)">${st.adv?'-'+money(st.adv):money(0)}</b></div>
       <div class="kv"><span>الصافي</span><b style="color:${st.net>=0?'var(--brand2)':'var(--bad)'}">${money(st.net)}</b></div>
       <button class="btn-main" id="btnShiftClose" style="margin-top:12px">اقفل الوردية</button>
     </div>`;
@@ -810,6 +827,13 @@ function renderShift(){
       <span class="chip out">${money(e.amount)}</span></li>`).join('')
     :`<li class="empty"><b>${now?'مفيش مصاريف في الوردية دي':'افتح وردية الأول'}</b>${now?'سجّل أي مصروف بيحصل أثناء الوردية':'المصاريف بتتسجل على الوردية المفتوحة'}</li>`;
   $$('#shiftExpList .item').forEach(el=>el.addEventListener('click',()=>expSheet(el.dataset.id)));
+  const advs=now?shiftAdvs(now).slice().sort((a,b)=>b.at-a.at):[];
+  $('#shiftAdvList').innerHTML=advs.length?advs.map(a=>`<li class="item" data-id="${a.id}">
+      <div class="ithumb" style="font-size:12px">${esc((a.name||'?').slice(0,1))}</div>
+      <div class="imain"><div class="iname">${esc(a.name||'')}</div><div class="imeta"><span class="chip">${fmtTime(a.at)}</span>${a.note?`<span class="chip">${esc(a.note)}</span>`:''}</div></div>
+      <span class="chip out">${money(a.amount)}</span></li>`).join('')
+    :`<li class="empty"><b>${now?'مفيش سلف في الوردية دي':'افتح وردية الأول'}</b>سجّل السلفة بالاسم والمبلغ</li>`;
+  $$('#shiftAdvList .item').forEach(el=>el.addEventListener('click',()=>advSheet(el.dataset.id)));
   const mk=monthKeyOf(Date.now());
   const ms=(S.shifts||[]).filter(x=>monthKeyOf(x.start)===mk).slice().sort((a,b)=>b.start-a.start);
   const tot=ms.reduce((a,x)=>{const q=shiftStats(x);a.rev+=q.rev;a.exp+=q.exp;a.net+=q.net;return a;},{rev:0,exp:0,net:0});
@@ -825,6 +849,77 @@ function renderShift(){
   $$('#shiftList .item').forEach(el=>el.addEventListener('click',()=>{
     const x=(S.shifts||[]).find(y=>y.id===el.dataset.id); if(x) shiftSheet(x); }));
 }
+async function saveAdvances(){ await dbPut('meta',{k:'advances',v:S.advances}); }
+async function savePeople(){ await dbPut('meta',{k:'people',v:S.people}); }
+function addPerson(name){
+  const n=String(name||'').trim(); if(!n) return;
+  S.people=S.people||[];
+  if(!S.people.some(x=>x===n)){ S.people.push(n); savePeople(); }
+}
+function advSheet(id){
+  const ad=id?S.advances.find(a=>a.id===id):null;
+  if(ad){
+    sheet(`<h2>سلفة ${esc(ad.name||'')}</h2>
+      <div class="kv"><span>المبلغ</span><b>${money(ad.amount)}</b></div>
+      <div class="kv"><span>الوقت</span><b>${fmtTime(ad.at)}</b></div>
+      ${ad.note?`<div class="kv"><span>ملاحظة</span><b>${esc(ad.note)}</b></div>`:''}
+      <button class="btn-main" id="adDel" style="margin-top:14px;background:var(--bad)">امسح السلفة</button>
+      <button class="btn-ghost" id="adCancel" style="margin-top:8px;width:100%">إغلاق</button>`);
+    $('#adCancel').addEventListener('click',closeSheet);
+    $('#adDel').addEventListener('click',async()=>{
+      if(!confirm('تمسح السلفة دي؟')) return;
+      S.advances=S.advances.filter(a=>a.id!==ad.id);
+      await saveAdvances(); closeSheet(); renderShift(); renderReport(); toast('اتمسحت');
+    });
+    return;
+  }
+  const sh=openShift();
+  const opts=(S.people||[]).map(n=>`<option value="${esc(n)}"></option>`).join('');
+  sheet(`<h2>سلفة جديدة</h2>
+    <p class="small mut" style="margin:-4px 0 12px">${sh?'هتتخصم من صافي وردية #'+sh.no:'مفيش وردية مفتوحة — هتفتح وردية تلقائي'}</p>
+    <div class="field"><label>الاسم</label><input id="adName" list="adNames" placeholder="اسم الشخص" autocomplete="off"><datalist id="adNames">${opts}</datalist></div>
+    <div class="field"><label>المبلغ</label><input id="adAmt" type="number" inputmode="decimal" placeholder="0"></div>
+    <div class="field"><label>ملاحظة (اختياري)</label><input id="adNote" placeholder="سلفة"></div>
+    <div class="row2"><button class="btn-ghost" id="adCancel">إلغاء</button><button class="btn-main" id="adSave">حفظ</button></div>`);
+  $('#adCancel').addEventListener('click',closeSheet);
+  $('#adSave').addEventListener('click',async()=>{
+    const name=($('#adName').value||'').trim();
+    const amt=num($('#adAmt').value);
+    if(!name) return toast('اكتب الاسم');
+    if(!amt) return toast('اكتب المبلغ');
+    const sh2=await ensureShift();
+    addPerson(name);
+    S.advances=S.advances||[];
+    S.advances.push({id:uid(),at:Date.now(),name,amount:amt,note:($('#adNote').value||'').trim(),shift:sh2.id});
+    await saveAdvances();
+    closeSheet(); renderShift(); renderReport(); toast('اتسجلت السلفة');
+  });
+}
+function peopleSheet(){
+  const list=(S.people||[]).slice();
+  sheet(`<h2>الأسماء</h2>
+    <p class="small mut" style="margin:-4px 0 12px">اكتب الأسماء مرة واحدة، وبعد كده اختارها من القائمة وانت بتسجل سلفة.</p>
+    <div class="field"><label>اسم جديد</label>
+      <div style="display:flex;gap:8px">
+        <input id="ppName" placeholder="اسم الشخص" autocomplete="off">
+        <button class="btn-main" id="ppAdd" style="padding:0 16px;white-space:nowrap">ضيف</button>
+      </div>
+    </div>
+    <ul class="list">${list.length?list.map((n,i)=>`<li class="item"><div class="ithumb" style="font-size:12px">${esc((n||'?').slice(0,1))}</div>
+      <div class="imain"><div class="iname">${esc(n)}</div></div>
+      <button class="btn-ghost small" data-del="${i}" style="padding:6px 10px">مسح</button></li>`).join(''):'<li class="empty"><b>مفيش أسماء لسه</b>ضيف أول اسم من فوق</li>'}</ul>
+    <button class="btn-ghost" id="ppClose" style="margin-top:10px;width:100%">إغلاق</button>`);
+  $('#ppClose').addEventListener('click',closeSheet);
+  const doAdd=async()=>{ const v=($('#ppName').value||'').trim(); if(!v) return; addPerson(v); await savePeople(); peopleSheet(); };
+  $('#ppAdd').addEventListener('click',doAdd);
+  $('#ppName').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); doAdd(); } });
+  $$('#sheet [data-del]').forEach(b=>b.addEventListener('click',async()=>{
+    S.people=S.people.filter((_,i)=>i!==+b.dataset.del); await savePeople(); peopleSheet();
+  }));
+}
+$('#btnShiftAdv').addEventListener('click',()=>advSheet());
+$('#btnPeople').addEventListener('click',peopleSheet);
+
 function expSheet(id){
   const ex=id?S.expenses.find(e=>e.id===id):null;
   if(ex){
@@ -1148,7 +1243,7 @@ $('#btnSaveSet').addEventListener('click',async()=>{
   await saveSettings(); renderAll(); toast('اتحفظ');
 });
 async function doExport(){
-  const data={app:'kashier',v:1,at:Date.now(),settings:S.settings,items:S.items,sales:S.sales,shifts:S.shifts,expenses:S.expenses,closes:S.closes};
+  const data={app:'kashier',v:1,at:Date.now(),settings:S.settings,items:S.items,sales:S.sales,shifts:S.shifts,expenses:S.expenses,closes:S.closes,advances:S.advances,people:S.people};
   const blob=new Blob([JSON.stringify(data,null,1)],{type:'application/json'});
   const a=document.createElement('a');
   a.href=URL.createObjectURL(blob);
@@ -1175,6 +1270,8 @@ $('#fileImport').addEventListener('change',async e=>{
     if(data.settings){ S.settings=Object.assign({},DEF,data.settings); await saveSettings(); }
     if(Array.isArray(data.shifts)){ S.shifts=data.shifts; await dbPut('meta',{k:'shifts',v:S.shifts}); }
     if(Array.isArray(data.expenses)){ S.expenses=data.expenses; await dbPut('meta',{k:'expenses',v:S.expenses}); }
+    if(Array.isArray(data.advances)){ S.advances=data.advances; await saveAdvances(); }
+    if(Array.isArray(data.people)){ S.people=data.people; await savePeople(); }
     if(data.closes&&typeof data.closes==='object'){ S.closes=data.closes; await dbPut('meta',{k:'closes',v:S.closes}); }
     S.cart=[]; await saveCart(); renderAll(); toast('النسخة رجعت');
   }catch(err){ toast('الملف مش سليم'); }
