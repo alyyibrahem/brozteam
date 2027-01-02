@@ -980,7 +980,7 @@ function pickPerson(){
     sheet(`<h2>مين اللي فاتح الوردية؟</h2>
       <p class="small mut" style="margin:-4px 0 12px">اختار الاسم من القائمة، أو اكتب اسم جديد وهيتحفظ في الأسماء.</p>
       ${list.length?`<div class="sizes" id="pkNames" style="margin-bottom:12px">${list.map(n=>`<button data-n="${esc(n)}">${esc(n)}</button>`).join('')}</div>`:''}
-      <div class="field"><label>أو اكتب اسم</label><input id="pkName" placeholder="اسم اللي فاتح الوردية" autocomplete="off"></div>
+      <div class="field"><label>أو اكتب اسم</label><input id="pkName" placeholder="BROZ TEAM" autocomplete="off"></div>
       <div class="row2"><button class="btn-ghost" id="pkCancel">إلغاء</button><button class="btn-main" id="pkOk">افتح الوردية</button></div>`);
     let done=false;
     const fin=v=>{ if(done) return; done=true; res(v); };
