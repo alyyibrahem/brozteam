@@ -710,8 +710,8 @@ function modeSheet(){
     <p class="small mut" style="margin:-4px 0 12px">بتتحدد مرة واحدة، وتقدر تغيّرها من الإعدادات. الأونلاين بيمشي بسعر الأونلاين لو متسجل للصنف، ولو مش متسجل بياخد سعر المحل.</p>
     <button class="btn-main" id="mdShop" style="margin-bottom:8px">المحل</button>
     <button class="btn-soft" id="mdOnline" style="width:100%">أونلاين</button>`);
-  $('#mdShop').addEventListener('click',()=>{ setMode('shop'); closeSheet(); renderAll(); toast('الوضع: المحل'); });
-  $('#mdOnline').addEventListener('click',()=>{ setMode('online'); closeSheet(); renderAll(); toast('الوضع: أونلاين'); });
+  $('#mdShop').addEventListener('click',()=>{ setMode('shop'); closeSheet(); renderAll(); toast('الوضع: المحل'); shiftGate(); });
+  $('#mdOnline').addEventListener('click',()=>{ setMode('online'); closeSheet(); renderAll(); toast('الوضع: أونلاين'); shiftGate(); });
 }
 
 /* ---------- toast ---------- */
@@ -1045,6 +1045,19 @@ async function shiftOpenNow(){
   const sh=await ensureShift(); if(!sh) return;
   renderShift(); renderReport();
   toast('وردية #'+sh.no+' فتحت');
+}
+
+/* ---------- بوابة فتح الوردية بعد الكود ---------- */
+/* بعد ما الكود يفتح: لو مفيش وردية مفتوحة على الوضع الحالي، تظهر شاشة فتح الوردية الأول
+   (اللي بيختار فيها اسم اللي فاتحها)، وبعد ما تفتح نكمّل على شاشة البيع. */
+async function shiftGate(){
+  if(!S.mode){ modeSheet(); return; }
+  const md=S.mode||'shop';
+  const hasOpen=(S.shifts||[]).some(x=>!x.end&&(x.mode||'shop')===md);
+  if(hasOpen) return;
+  go('shift');
+  await shiftOpenNow();
+  if(openShift()) go('sell');
 }
 async function shiftCloseNow(){
   const sh=openShift(); if(!sh) return;
@@ -1686,6 +1699,7 @@ async function tryUnlock(){
     try{ localStorage.setItem('kz_unlocked','1'); }catch(e){}
     document.documentElement.classList.add('unlocked');
     LK.buf=''; renderDots();
+    shiftGate();
   }else{
     shakeDots(); LK.buf=''; renderDots();
     const m=$('#lockMsg'); if(m) m.textContent='الكود غلط، جرب تاني';
